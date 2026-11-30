@@ -1,4 +1,6 @@
 ---
+import Head from './Head.astro';
+import BrandWaves from '../components/BrandWaves.astro';
 import '../styles/global.css';
 
 export interface Props {
@@ -9,19 +11,32 @@ export interface Props {
 <!doctype html>
 <html lang="es" class="h-full">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{Astro.props.title} | CarteraCobro</title>
+    <Head title={Astro.props.title} />
   </head>
-  <body class="flex h-full min-h-screen items-center justify-center bg-gray-50 px-4 dark:bg-gray-900">
-    <div class="w-full max-w-md">
-      <div class="mb-8 text-center">
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">CarteraCobro</h1>
-        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-          Sistema de gestion de cobranza
-        </p>
+  <body class="min-h-dvh bg-paper text-ink font-body flex flex-col">
+    <main class="flex flex-1 items-center justify-center px-4 py-10">
+      <div class="w-full max-w-md">
+        <div class="mb-8 flex flex-col items-center text-center">
+          <img
+            src="/logo-20.png"
+            alt="Unimark, 20 años. Supliendo salud"
+            width="640"
+            height="183"
+            decoding="async"
+            class="h-16 w-auto sm:h-20"
+          />
+          <h1 class="page-title mt-6 !text-[32px]">CarteraCobro</h1>
+          <p class="mt-2 text-[15px] text-ink-soft">Gestión de recibos y solicitudes de crédito</p>
+        </div>
+        <slot />
       </div>
-      <slot />
-    </div>
+    </main>
+
+    <footer class="band">
+      <div class="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-1 text-[13px] text-on-royal-soft">
+        <p class="m-0"><strong class="font-bold text-white">Unimark</strong> · Supliendo salud desde hace 20 años</p>
+      </div>
+      <BrandWaves class="h-[18px]" />
+    </footer>
   </body>
 </html>

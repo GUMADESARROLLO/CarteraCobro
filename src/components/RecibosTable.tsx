@@ -215,32 +215,55 @@ export default function RecibosTable() {
     return dt.toLocaleDateString('es-PE', { year: 'numeric', month: '2-digit', day: '2-digit' });
   }
 
+  useEffect(() => {
+    if (!showPicker) return;
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setShowPicker(false); }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showPicker]);
+
+  const detailCols = ['FACTURA', 'VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO', 'TIPO'];
+  const detailLabels: Record<string, string> = { RETENCION: 'RETENCIÓN' };
+
   return (
-    <div>
+    <div className="space-y-4">
       <ToastContainer />
 
-      <div className="mb-4 flex flex-wrap items-end gap-3 justify-between">
-        <div className="flex-1 min-w-[200px] max-w-md">
-          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Buscar</label>
-          <input
-            type="text" value={buscar}
-            onChange={(e) => setBuscar(e.target.value)}
-            placeholder="Recibo o cliente..."
-            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-          />
+      <div className="card flex flex-wrap items-end justify-between gap-4 p-4 sm:p-5">
+        <div className="min-w-[200px] max-w-md flex-1">
+          <label htmlFor="recibos-buscar" className="field-label">Buscar</label>
+          <div className="relative">
+            <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+            </svg>
+            <input
+              id="recibos-buscar"
+              type="search" value={buscar}
+              onChange={(e) => setBuscar(e.target.value)}
+              placeholder="Número de recibo o cliente…"
+              className="input pl-10"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
           <div className="relative" ref={pickerRef}>
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Rango</label>
-            <input
-              type="text" readOnly
-              value={formatDateRange()}
+            <span id="recibos-rango-label" className="field-label">Rango de fechas</span>
+            <button
+              type="button"
+              aria-labelledby="recibos-rango-label recibos-rango-valor"
+              aria-haspopup="dialog"
+              aria-expanded={showPicker}
               onClick={() => setShowPicker(!showPicker)}
-              className="mt-1 w-60 cursor-pointer rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            />
+              className="input num flex w-64 cursor-pointer items-center justify-between gap-2 text-left text-[15px]"
+            >
+              <span id="recibos-rango-valor" className="truncate">{formatDateRange()}</span>
+              <svg className="h-4 w-4 shrink-0 text-royal" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" strokeLinecap="round" />
+              </svg>
+            </button>
             {showPicker && (
-              <div className="absolute left-0 top-full z-50 mt-1 shadow-xl rounded-xl border border-gray-200 dark:border-gray-600 overflow-hidden dark-picker">
+              <div className="brand-picker popover absolute left-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_24px_48px_-24px_rgb(9_16_56/0.45)]">
                 <DateRangePicker
                   ranges={[selectionRange]}
                   onChange={handleRangeChange}
@@ -252,44 +275,61 @@ export default function RecibosTable() {
                   minDate={new Date(`${yearActual}-05-01`)}
                   maxDate={new Date(`${yearActual}-09-20`)}
                   moveRangeOnFirstSelection={false}
+                  rangeColors={['#2b3b9e']}
+                  color="#2b3b9e"
                 />
               </div>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Vendedor</label>
+            <label htmlFor="recibos-vendedor" className="field-label">Vendedor</label>
             <select
+              id="recibos-vendedor"
               value={vendedorSel} onChange={(e) => setVendedorSel(e.target.value)}
-              className="mt-1 w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              className="input w-48"
             >
               <option value="">Todos</option>
               {vendedores.map((v) => <option key={v.VENDEDOR} value={v.VENDEDOR}>{v.VENDEDOR} - {v.NOMBRE}</option>)}
             </select>
           </div>
 
-          <button onClick={handleFilter} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">Filtrar</button>
-          <button onClick={() => setImprimirData(data)} className="rounded-lg bg-gray-600 px-4 py-2 text-sm font-medium text-white hover:bg-gray-700">Imprimir</button>
-          <button onClick={exportXLSX} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700">Exportar</button>
+          <button type="button" onClick={handleFilter} className="btn btn-primary">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M4 5h16l-6 8v6l-4-2v-4L4 5z" strokeLinejoin="round" /></svg>
+            Filtrar
+          </button>
+          <button type="button" onClick={() => setImprimirData(data)} className="btn btn-line">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M6 14h12v8H6v-8z" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Imprimir
+          </button>
+          <button type="button" onClick={exportXLSX} className="btn btn-line">
+            <svg className="h-4 w-4 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            Exportar
+          </button>
         </div>
       </div>
 
       {loading ? (
         <SkeletonTable columns={7} rows={10} />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
+        <div className="card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead className="bg-gray-50 dark:bg-gray-800">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  {['Detalles', 'NUM. REC.', 'CLIENTE', 'NOMBRE', 'FECHA', 'VENDEDOR', 'TOTAL', 'ACCIONES'].map((h) => (
-                    <th key={h} className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{h}</th>
+                  {['Detalles', 'Núm. recibo', 'Cliente', 'Nombre', 'Fecha', 'Vendedor', 'Total', 'Acciones'].map((h) => (
+                    <th key={h} scope="col" className={h === 'Total' ? 'text-right!' : undefined}>
+                      {h === 'Detalles' ? <span className="sr-only">{h}</span> : h}
+                    </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900">
+              <tbody>
                 {data.length === 0 ? (
-                  <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-gray-400">Sin resultados</td></tr>
+                  <tr><td colSpan={8} className="py-12! text-center text-sm text-ink-soft!">Sin resultados para los filtros seleccionados</td></tr>
                 ) : (
                   data.flatMap((r) => {
                     const open = detallesOpen.has(r.id);
@@ -324,45 +364,50 @@ export default function RecibosTable() {
                         } else { items = []; }
                       }
                     }
+                    const anulado = r.status === '4';
                     return [
-                      <tr key={r.id} className={`hover:bg-gray-50 dark:hover:bg-gray-800/50 ${r.status === '4' ? 'bg-red-100 dark:bg-red-900/20' : ''}`}>
-                        <td className="px-3 py-2.5 text-sm">
+                      <tr key={r.id} className={anulado ? 'bg-danger-soft hover:bg-danger-soft!' : undefined}>
+                        <td className="w-14 py-1.5!">
                           <button
+                            type="button"
                             onClick={() => setDetallesOpen(p => { const n = new Set(p); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })}
-                            className="flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-gray-500 hover:border-blue-500 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400 dark:hover:border-blue-400 dark:hover:text-blue-400 transition-colors"
-                            title={open ? 'Cerrar' : 'Ver detalles'}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 ease-[var(--ease-fluid)] ${open ? 'border-royal bg-royal text-white' : 'border-line bg-paper text-ink-soft hover:border-royal hover:text-royal'}`}
+                            aria-expanded={open}
+                            aria-label={open ? `Ocultar detalles del recibo ${r.recibo}` : `Ver detalles del recibo ${r.recibo}`}
+                            title={open ? 'Ocultar detalles' : 'Ver detalles'}
                           >
-                            <svg className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-90' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg className={`h-4 w-4 transition-transform duration-200 ease-[var(--ease-fluid)] ${open ? 'rotate-90' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
                               <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round"/>
                             </svg>
                           </button>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm font-medium text-gray-900 dark:text-white">{r.recibo}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{r.cod_cliente.replace(/[-\s]+$/g, '')}</td>
-                        <td className="max-w-40 truncate px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400" title={r.name_cliente}>{r.name_cliente}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{formatDate(r.fecha_recibo)}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{r.ruta}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-900 dark:text-white">{r.order_total || '0.00'}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm">
-                          <div className="flex gap-1">
-                            <button onClick={() => setRevisarRecibo(r)} className="rounded bg-blue-500 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-600 flex items-center gap-1" title="Ver recibo + fotos">
-  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="13" r="4" strokeLinecap="round" strokeLinejoin="round"/></svg>
-  Fotos
-</button>
-                          </div>
+                        <td className="whitespace-nowrap">
+                          <span className="num text-[15px] font-semibold text-navy">{r.recibo}</span>
+                          {anulado && <span className="badge badge-bad ml-2 align-middle">Anulado</span>}
+                        </td>
+                        <td className="num whitespace-nowrap text-[15px] text-ink-soft!">{r.cod_cliente.replace(/[-\s]+$/g, '')}</td>
+                        <td className="max-w-56 truncate" title={r.name_cliente}>{r.name_cliente}</td>
+                        <td className="num whitespace-nowrap text-[15px] text-ink-soft!">{formatDate(r.fecha_recibo)}</td>
+                        <td className="whitespace-nowrap"><span className="badge badge-royal">{r.ruta}</span></td>
+                        <td className="num whitespace-nowrap text-right text-base font-semibold text-navy!">{r.order_total || '0.00'}</td>
+                        <td className="whitespace-nowrap py-1.5!">
+                          <button type="button" onClick={() => setRevisarRecibo(r)} className="btn btn-royal btn-sm min-h-10" title="Ver recibo y fotos" aria-label={`Ver recibo ${r.recibo} y fotos`}>
+                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="13" r="4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                            Fotos
+                          </button>
                         </td>
                       </tr>,
                       ...(open && items.length > 0 ? items.map((item, i) => (
-                        <tr key={`${r.id}-details-${i}`} className={`bg-gray-50 dark:bg-gray-800/30 ${r.status === '4' ? 'bg-red-50 dark:bg-red-900/10' : ''}`}>
-                          <td colSpan={8} className="px-6 py-3">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
-                              {['FACTURA', 'VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO', 'TIPO'].map((col) => (
+                        <tr key={`${r.id}-details-${i}`} className={anulado ? 'bg-danger-soft/60' : 'bg-mist'}>
+                          <td colSpan={8} className="border-l-4 border-l-cyan px-6! py-3!">
+                            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-8">
+                              {detailCols.map((col) => (
                                 <div key={col}>
-                                  <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-0.5">{col}</p>
-                                  <p className="text-gray-800 dark:text-gray-200 font-medium">{item[col] || <span className="text-gray-300 dark:text-gray-600">—</span>}</p>
+                                  <dt className="eyebrow mb-0.5 text-[10px]!">{detailLabels[col] ?? col}</dt>
+                                  <dd className={`text-sm font-semibold text-ink ${col === 'TIPO' ? '' : 'num'}`}>{item[col] || <span className="text-silver">—</span>}</dd>
                                 </div>
                               ))}
-                            </div>
+                            </dl>
                           </td>
                         </tr>
                       )) : [])
@@ -376,10 +421,12 @@ export default function RecibosTable() {
       )}
 
       {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between">
-          <span className="text-sm text-gray-500 dark:text-gray-400">Pagina {page} de {totalPages}</span>
-          <div className="flex gap-1">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-gray-600 dark:text-gray-300">Anterior</button>
+        <nav className="flex flex-wrap items-center justify-between gap-3" aria-label="Paginación">
+          <span className="text-sm text-ink-soft">
+            Página <span className="num font-semibold text-ink">{page}</span> de <span className="num font-semibold text-ink">{totalPages}</span>
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className="btn btn-line btn-sm min-h-10">Anterior</button>
             {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
               let p: number;
               if (totalPages <= 5) p = i + 1;
@@ -387,12 +434,19 @@ export default function RecibosTable() {
               else if (page >= totalPages - 2) p = totalPages - 4 + i;
               else p = page - 2 + i;
               return (
-                <button key={p} onClick={() => setPage(p)} className={`rounded-lg px-3 py-1.5 text-sm ${p === page ? 'bg-blue-600 text-white' : 'border border-gray-300 dark:border-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>{p}</button>
+                <button
+                  type="button"
+                  key={p}
+                  onClick={() => setPage(p)}
+                  aria-current={p === page ? 'page' : undefined}
+                  aria-label={`Página ${p}`}
+                  className={`btn btn-sm num min-h-10 min-w-10 text-[15px] ${p === page ? 'btn-royal' : 'btn-line'}`}
+                >{p}</button>
               );
             })}
-            <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-gray-600 dark:text-gray-300">Siguiente</button>
+            <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="btn btn-line btn-sm min-h-10">Siguiente</button>
           </div>
-        </div>
+        </nav>
       )}
 
       {imprimirData && (

@@ -1,0 +1,12 @@
+---
+// Ondas cian y blanca de la campaña Unimark 20 años, para el pie de la franja azul
+interface Props {
+  class?: string;
+}
+const { class: className = '' } = Astro.props;
+---
+
+<svg class={`block w-full ${className}`} viewBox="0 0 1440 40" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M0 34 C 400 30, 900 20, 1440 4" fill="none" stroke="#29b6e8" stroke-width="3"></path>
+  <path d="M200 40 C 600 34, 1000 26, 1440 14" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.85"></path>
+</svg>

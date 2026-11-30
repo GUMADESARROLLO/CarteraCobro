@@ -5,35 +5,38 @@ interface SkeletonTableProps {
 
 export default function SkeletonTable({ columns, rows = 8 }: SkeletonTableProps) {
   return (
-    <div className="animate-pulse">
-      <div className="mb-4 flex gap-3">
+    <div role="status" aria-live="polite" aria-busy="true">
+      <span className="sr-only">Cargando datos…</span>
+      <div className="mb-4 flex flex-wrap gap-3" aria-hidden="true">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-10 w-40 rounded-lg bg-gray-200 dark:bg-gray-700" />
+          <div key={i} className="skeleton h-11 w-40 rounded-xl" />
         ))}
       </div>
-      <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-          <thead className="bg-gray-50 dark:bg-gray-800">
-            <tr>
-              {Array.from({ length: columns }).map((_, i) => (
-                <th key={i} className="px-4 py-3">
-                  <div className="h-4 w-24 rounded bg-gray-200 dark:bg-gray-600" />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900">
-            {Array.from({ length: rows }).map((_, r) => (
-              <tr key={r}>
-                {Array.from({ length: columns }).map((_, c) => (
-                  <td key={c} className="px-4 py-3">
-                    <div className="h-4 w-full rounded bg-gray-100 dark:bg-gray-700" />
-                  </td>
+      <div className="card overflow-hidden" aria-hidden="true">
+        <div className="overflow-x-auto">
+          <table className="data-table">
+            <thead>
+              <tr>
+                {Array.from({ length: columns }).map((_, i) => (
+                  <th key={i}>
+                    <div className="skeleton h-3 w-20" />
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {Array.from({ length: rows }).map((_, r) => (
+                <tr key={r}>
+                  {Array.from({ length: columns }).map((_, c) => (
+                    <td key={c}>
+                      <div className="skeleton h-4" style={{ width: `${60 + ((r + c) % 4) * 10}%` }} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

@@ -40,10 +40,10 @@ const ESTADO_LABELS: Record<string, string> = {
   'Rechazado': 'Rechazado',
 };
 
-const ESTADO_COLORS: Record<string, string> = {
-  Pendiente: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
-  Aprobado: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
-  Rechazado: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+const ESTADO_BADGE: Record<string, string> = {
+  Pendiente: 'badge-pending',
+  Aprobado: 'badge-ok',
+  Rechazado: 'badge-bad',
 };
 
 export default function SolicitudesTable() {
@@ -97,19 +97,19 @@ export default function SolicitudesTable() {
       range: () => ({ startDate: new Date(), endDate: new Date() }),
     },
     {
-      label: 'Últm. 7 Días',
+      label: 'Últimos 7 días',
       range: () => ({ startDate: addDays(new Date(), -6), endDate: new Date() }),
     },
     {
-      label: 'Últm. 30 Días',
+      label: 'Últimos 30 días',
       range: () => ({ startDate: addDays(new Date(), -29), endDate: new Date() }),
     },
     {
-      label: 'Este Mes',
+      label: 'Este mes',
       range: () => ({ startDate: startOfMonth(new Date()), endDate: new Date() }),
     },
     {
-      label: 'Mes Anterior',
+      label: 'Mes anterior',
       range: () => ({
         startDate: startOfMonth(subMonths(new Date(), 1)),
         endDate: endOfMonth(subMonths(new Date(), 1)),
@@ -225,7 +225,7 @@ export default function SolicitudesTable() {
   }
 
   function formatDateRange(): string {
-    if (!fechaDesde || !fechaHasta) return 'Seleccionar rango...';
+    if (!fechaDesde || !fechaHasta) return 'Seleccionar rango…';
     const d1 = new Date(fechaDesde + 'T00:00:00');
     const d2 = new Date(fechaHasta + 'T00:00:00');
     return d1.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -272,7 +272,8 @@ export default function SolicitudesTable() {
       showCancelButton: true,
       confirmButtonText: nuevoEstado === 'Aprobado' ? 'Sí, aprobar' : 'Sí, rechazar',
       cancelButtonText: 'Cancelar',
-      confirmButtonColor: nuevoEstado === 'Aprobado' ? '#22c55e' : '#ef4444',
+      confirmButtonColor: nuevoEstado === 'Aprobado' ? '#2b3b9e' : '#c42b3a',
+      cancelButtonColor: '#4a5878',
       showLoaderOnConfirm: true,
       allowOutsideClick: false,
       preConfirm: async (inputValue) => {
@@ -319,166 +320,105 @@ export default function SolicitudesTable() {
 
   return (
     <div>
-      <style>{`
-        .dark .dark-picker .rdrCalendarWrapper,
-        .dark .dark-picker .rdrDateRangePickerWrapper,
-        .dark .dark-picker .rdrDefinedRangesWrapper,
-        .dark .dark-picker .rdrDateDisplayWrapper,
-        .dark .dark-picker .rdrMonthAndYearWrapper,
-        .dark .dark-picker .rdrMonth {
-          background: #1f2937;
-        }
-        .dark .dark-picker .rdrDateDisplayItem {
-          background: #374151;
-          border-color: #4b5563;
-        }
-        .dark .dark-picker .rdrDateDisplayItem input {
-          color: #e5e7eb;
-        }
-        .dark .dark-picker .rdrDateDisplayItemActive {
-          background: #2563eb;
-          border-color: #2563eb;
-        }
-        .dark .dark-picker .rdrDayNumber span {
-          color: #e5e7eb;
-        }
-        .dark .dark-picker .rdrDayPassive .rdrDayNumber span {
-          color: #6b7280;
-        }
-        .dark .dark-picker .rdrDayToday .rdrDayNumber span:after {
-          background: #3b82f6;
-        }
-        .dark .dark-picker .rdrMonthPicker select,
-        .dark .dark-picker .rdrYearPicker select,
-        .dark .dark-picker .rdrMonthAndYearPickers select {
-          color: #e5e7eb;
-          background: #374151;
-        }
-        .dark .dark-picker .rdrWeekDay {
-          color: #9ca3af;
-        }
-        .dark .dark-picker .rdrNextPrevButton {
-          background: #374151;
-        }
-        .dark .dark-picker .rdrNextPrevButton:hover {
-          background: #4b5563;
-        }
-        .dark .dark-picker .rdrStaticRange {
-          background: #1f2937;
-          border-color: #374151;
-        }
-        .dark .dark-picker .rdrStaticRange:hover {
-          background: #374151;
-        }
-        .dark .dark-picker .rdrStaticRangeLabel {
-          color: #e5e7eb;
-        }
-        .dark .dark-picker .rdrStaticRangeSelected {
-          background: #2563eb20;
-        }
-        .dark .dark-picker .rdrInputRange {
-          color: #e5e7eb;
-        }
-        .dark .dark-picker .rdrInputRangeInput {
-          background: #374151;
-          color: #e5e7eb;
-          border-color: #4b5563;
-        }
-        .dark .dark-picker .rdrMonthName {
-          color: #e5e7eb;
-        }
-        .dark .dark-picker .rdrDateDisplay {
-          color: #e5e7eb;
-        }
-        .dark .dark-picker .rdrDayHovered .rdrDayNumber span {
-          color: #60a5fa;
-        }
-        .dark .dark-picker .rdrDayDisabled {
-          opacity: 0.3;
-        }
-      `}</style>
       <ToastContainer />
 
-      <div className="mb-4 flex flex-wrap items-end gap-3 justify-between">
-        <div className="flex-1 min-w-[200px] max-w-md">
-          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Buscar</label>
-          <input
-            type="text"
-            value={ruta}
-            onChange={(e) => { setRuta(e.target.value); }}
-            placeholder="Ruta..."
-            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="relative" ref={pickerRef}>
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Rango</label>
+      <div className="card mb-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-[200px] max-w-md flex-1">
+            <label htmlFor="sol-buscar" className="field-label">Buscar</label>
             <input
+              id="sol-buscar"
               type="text"
-              readOnly
-              value={formatDateRange()}
-              onClick={() => setShowPicker(!showPicker)}
-              className="mt-1 w-60 cursor-pointer rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              value={ruta}
+              onChange={(e) => { setRuta(e.target.value); }}
+              placeholder="Ruta…"
+              className="input"
             />
-      {showPicker && (
-            <div className="absolute left-0 top-full z-50 mt-1 shadow-xl rounded-xl border border-gray-200 dark:border-gray-600 overflow-hidden dark-picker">
-              <DateRangePicker
-                  ranges={[selectionRange]}
-                  onChange={handleRangeChange}
-                  locale={es}
-                  months={1}
-                  direction="vertical"
-                  staticRanges={staticRanges}
-                  inputRanges={[]}
-                  minDate={new Date(`${yearActual}-05-01`)}
-                  maxDate={new Date(`${yearActual}-09-20`)}
-                  moveRangeOnFirstSelection={false}
-                />
-              </div>
-            )}
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Estado</label>
-            <select
-              value={estado}
-              onChange={(e) => { setEstado(e.target.value); }}
-              className="mt-1 w-36 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            >
-              {ESTADOS.map((s) => (
-                <option key={s} value={s}>{ESTADO_LABELS[s]}</option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="relative" ref={pickerRef}>
+              <label htmlFor="sol-rango" className="field-label">Rango de fechas</label>
+              <input
+                id="sol-rango"
+                type="text"
+                readOnly
+                value={formatDateRange()}
+                onClick={() => setShowPicker(!showPicker)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowPicker(!showPicker); }
+                  if (e.key === 'Escape') setShowPicker(false);
+                }}
+                aria-haspopup="dialog"
+                aria-expanded={showPicker}
+                className="input num w-64 cursor-pointer"
+              />
+              {showPicker && (
+                <div
+                  className="brand-picker popover absolute left-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_24px_48px_-24px_rgb(9_16_56/0.45)]"
+                  onKeyDown={(e) => { if (e.key === 'Escape') setShowPicker(false); }}
+                >
+                  <DateRangePicker
+                    ranges={[selectionRange]}
+                    onChange={handleRangeChange}
+                    locale={es}
+                    months={1}
+                    direction="vertical"
+                    staticRanges={staticRanges}
+                    inputRanges={[]}
+                    minDate={new Date(`${yearActual}-05-01`)}
+                    maxDate={new Date(`${yearActual}-09-20`)}
+                    moveRangeOnFirstSelection={false}
+                    rangeColors={['#2b3b9e']}
+                    color="#2b3b9e"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="sol-estado" className="field-label">Estado</label>
+              <select
+                id="sol-estado"
+                value={estado}
+                onChange={(e) => { setEstado(e.target.value); }}
+                className="input w-36"
+              >
+                {ESTADOS.map((s) => (
+                  <option key={s} value={s}>{ESTADO_LABELS[s]}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="sol-vendedor" className="field-label">Vendedor</label>
+              <select
+                id="sol-vendedor"
+                value={vendedorSel}
+                onChange={(e) => { setVendedorSel(e.target.value); }}
+                className="input w-48"
+              >
+                <option value="">Todos</option>
+                {vendedores.map((v) => (
+                  <option key={v.VENDEDOR} value={v.VENDEDOR}>{v.VENDEDOR} - {v.NOMBRE}</option>
+                ))}
+              </select>
+            </div>
+
+            <button type="button" onClick={handleFilter} className="btn btn-primary">
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" strokeLinejoin="round" />
+              </svg>
+              Filtrar
+            </button>
+
+            <button type="button" onClick={exportCSV} className="btn btn-line">
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Exportar
+            </button>
           </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Vendedor</label>
-            <select
-              value={vendedorSel}
-              onChange={(e) => { setVendedorSel(e.target.value); }}
-              className="mt-1 w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            >
-              <option value="">Todos</option>
-              {vendedores.map((v) => (
-                <option key={v.VENDEDOR} value={v.VENDEDOR}>{v.VENDEDOR} - {v.NOMBRE}</option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            onClick={handleFilter}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            Filtrar
-          </button>
-
-          <button
-            onClick={exportCSV}
-            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
-          >
-            Exportar
-          </button>
         </div>
       </div>
 
@@ -486,16 +426,17 @@ export default function SolicitudesTable() {
         const counts = { Pendiente: 0, Aprobado: 0, Rechazado: 0 };
         data.forEach((s) => { if (s.estado in counts) counts[s.estado as keyof typeof counts]++; });
         return (
-          <div className="mb-4 grid grid-cols-4 gap-3">
+          <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              { label: 'Total', value: data.length, bg: 'bg-blue-50 dark:bg-blue-900/20', text: 'text-blue-700 dark:text-blue-300' },
-              { label: 'Pendientes', value: counts.Pendiente, bg: 'bg-amber-50 dark:bg-amber-900/20', text: 'text-amber-700 dark:text-amber-300' },
-              { label: 'Aprobados', value: counts.Aprobado, bg: 'bg-green-50 dark:bg-green-900/20', text: 'text-green-700 dark:text-green-300' },
-              { label: 'Rechazados', value: counts.Rechazado, bg: 'bg-red-50 dark:bg-red-900/20', text: 'text-red-700 dark:text-red-300' },
-            ].map(({ label, value, bg, text }) => (
-              <div key={label} className={`rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-3 ${bg}`}>
-                <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{label}</p>
-                <p className={`text-2xl font-bold mt-0.5 ${text}`}>{value}</p>
+              { label: 'Total', value: data.length, accent: 'bg-royal', text: 'text-royal' },
+              { label: 'Pendientes', value: counts.Pendiente, accent: 'bg-warning', text: 'text-warning' },
+              { label: 'Aprobados', value: counts.Aprobado, accent: 'bg-success', text: 'text-success' },
+              { label: 'Rechazados', value: counts.Rechazado, accent: 'bg-danger', text: 'text-danger' },
+            ].map(({ label, value, accent, text }) => (
+              <div key={label} className="card relative overflow-hidden px-5 py-4">
+                <span className={`absolute inset-y-0 left-0 w-1 ${accent}`} aria-hidden="true" />
+                <p className="eyebrow">{label}</p>
+                <p className={`num mt-1 text-3xl font-bold leading-none ${text}`}>{value}</p>
               </div>
             ))}
           </div>
@@ -505,47 +446,53 @@ export default function SolicitudesTable() {
       {loading ? (
         <SkeletonTable columns={11} rows={10} />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
+        <div className="card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead className="bg-gray-50 dark:bg-gray-800">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  {['Codigo', 'Ruta', 'Cliente', 'Cod.Cliente', 'Monto', 'Fecha', 'Estado', 'Motivo', 'Saldo Actual', 'Limite Actual', 'Disponible Actual', 'Acciones'].map((h) => (
-                    <th key={h} className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  {[
+                    ['Código', false], ['Ruta', false], ['Cliente', false], ['Cód. cliente', false],
+                    ['Monto', true], ['Fecha', false], ['Estado', false], ['Motivo', false],
+                    ['Saldo actual', true], ['Límite actual', true], ['Disponible actual', true], ['Acciones', false],
+                  ].map(([h, right]) => (
+                    <th key={h as string} scope="col" className={right ? 'text-right!' : undefined}>
                       {h}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900">
+              <tbody>
                 {data.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="px-4 py-8 text-center text-sm text-gray-400">
-                      Sin resultados
+                    <td colSpan={12} className="py-12! text-center text-sm text-ink-soft!">
+                      Sin resultados para los filtros seleccionados.
                     </td>
                   </tr>
                 ) : (
                   data.map((s) => (
-                    <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm font-medium text-gray-900 dark:text-white">{s.codigo}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{s.ruta}</td>
-                      <td className="max-w-40 truncate px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400" title={s.cliente}>{s.cliente}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{s.cod_cliente.replace(/[-\s]+$/g, '')}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-900 dark:text-white">{formatMoney(s.monto)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{formatDate(s.fecha)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm">
-                        <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${ESTADO_COLORS[s.estado] ?? 'bg-gray-100 text-gray-700'}`}>
+                    <tr key={s.id}>
+                      <td className="num whitespace-nowrap font-semibold text-navy!">{s.codigo}</td>
+                      <td className="num whitespace-nowrap text-ink-soft!">{s.ruta}</td>
+                      <td className="max-w-40 truncate" title={s.cliente}>{s.cliente}</td>
+                      <td className="num whitespace-nowrap text-ink-soft!">{s.cod_cliente.replace(/[-\s]+$/g, '')}</td>
+                      <td className="num whitespace-nowrap text-right text-base font-semibold text-navy!">{formatMoney(s.monto)}</td>
+                      <td className="num whitespace-nowrap text-ink-soft!">{formatDate(s.fecha)}</td>
+                      <td className="whitespace-nowrap">
+                        <span className={`badge ${ESTADO_BADGE[s.estado] ?? 'badge-info'}`}>
                           {s.estado}
                         </span>
                       </td>
-                      <td className="max-w-32 truncate px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400" title={s.motivo ?? ''}>{s.motivo ?? '-'}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{formatMoney(s.saldo_actual)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{formatMoney(s.limite_actual)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{formatMoney(s.disponible_actual)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm">
+                      <td className="max-w-32 truncate text-ink-soft!" title={s.motivo ?? ''}>{s.motivo ?? '—'}</td>
+                      <td className="num whitespace-nowrap text-right">{formatMoney(s.saldo_actual)}</td>
+                      <td className="num whitespace-nowrap text-right">{formatMoney(s.limite_actual)}</td>
+                      <td className="num whitespace-nowrap text-right">{formatMoney(s.disponible_actual)}</td>
+                      <td className="whitespace-nowrap">
                         <button
+                          type="button"
                           onClick={() => setRevisarSolicitud(s)}
-                          className="rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white hover:bg-blue-600"
+                          className="btn btn-royal btn-sm min-h-10!"
+                          aria-label={`Revisar solicitud ${s.codigo}`}
                         >
                           Revisar
                         </button>
@@ -560,15 +507,16 @@ export default function SolicitudesTable() {
       )}
 
       {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between">
-          <span className="text-sm text-gray-500 dark:text-gray-400">
-            Pagina {page} de {totalPages}
+        <nav className="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Paginación">
+          <span className="text-sm text-ink-soft">
+            Página <span className="num font-semibold text-ink">{page}</span> de <span className="num font-semibold text-ink">{totalPages}</span>
           </span>
-          <div className="flex gap-1">
+          <div className="flex gap-1.5">
             <button
+              type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
+              className="btn btn-line btn-sm min-h-10!"
             >
               Anterior
             </button>
@@ -580,27 +528,27 @@ export default function SolicitudesTable() {
               else { p = page - 2 + i; }
               return (
                 <button
+                  type="button"
                   key={p}
                   onClick={() => setPage(p)}
-                  className={`rounded-lg px-3 py-1.5 text-sm ${
-                    p === page
-                      ? 'bg-blue-600 text-white'
-                      : 'border border-gray-300 dark:border-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-                  }`}
+                  aria-label={`Página ${p}`}
+                  aria-current={p === page ? 'page' : undefined}
+                  className={`btn btn-sm num min-h-10! min-w-10 text-[15px]! ${p === page ? 'btn-royal' : 'btn-line'}`}
                 >
                   {p}
                 </button>
               );
             })}
             <button
+              type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
+              className="btn btn-line btn-sm min-h-10!"
             >
               Siguiente
             </button>
           </div>
-        </div>
+        </nav>
       )}
 
       {revisarSolicitud && (

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -70,9 +70,14 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
   function renderCabecera(doc: jsPDF) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
+    doc.setTextColor(27, 39, 102);
     doc.text('RECIBOS PAGADOS:', doc.internal.pageSize.getWidth() / 2, 16, { align: 'center' });
 
     const fechaStr = new Date().toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+    doc.setDrawColor(41, 182, 232);
+    doc.setLineWidth(0.8);
+    doc.line(14, 20, doc.internal.pageSize.getWidth() - 14, 20);
+    doc.setTextColor(21, 32, 79);
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
     doc.text('EJECUTIVO:', 14, 26);
@@ -91,16 +96,19 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
+    doc.setTextColor(43, 59, 158);
     doc.text('DETALLE DE RECIBOS DE PAGADOS', doc.internal.pageSize.getWidth() / 2, 44, { align: 'center' });
+    doc.setTextColor(21, 32, 79);
   }
 
   function generarPDF() {
     try {
       const doc = new jsPDF('p', 'mm', 'letter');
       const pageW = doc.internal.pageSize.getWidth();
-      const darkHead: [number, number, number] = [211, 211, 211];
-      const whiteText: [number, number, number] = [35, 3, 4];
-      const blackHead: [number, number, number] = [211, 211, 211];
+      const darkHead: [number, number, number] = [43, 59, 158];   // azul rey #2b3b9e
+      const whiteText: [number, number, number] = [255, 255, 255];
+      const blackHead: [number, number, number] = [41, 182, 232]; // cian #29b6e8
+      const navyText: [number, number, number] = [27, 39, 102];   // navy #1b2766
       let y = 52;
 
       renderCabecera(doc);
@@ -154,14 +162,14 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
             tableWidth: pageW - 20,
             margin: { left: 10 },
             head: [detailHead],
-            headStyles: { fillColor: blackHead, textColor: whiteText, fontStyle: 'bold', fontSize: 8, halign: 'center', cellPadding: 2 },
+            headStyles: { fillColor: blackHead, textColor: navyText, fontStyle: 'bold', fontSize: 8, halign: 'center', cellPadding: 2 },
             body: items.map((item) => detailHead.map((col, ci) => {
               if (ci === 0 || ci === 7) return item[col] || '';
               const num = parseFloat(item[col]);
               return isNaN(num) ? (item[col] || '') : formatCurrency(num);
             })),
             bodyStyles: { fontSize: 8, cellPadding: 2 },
-            alternateRowStyles: { fillColor: [245, 245, 245] },
+            alternateRowStyles: { fillColor: [242, 245, 250] },
             columnStyles: {
               0: { cellWidth: 25, halign: 'center' },
               1: { cellWidth: 30, halign: 'right' },
@@ -180,7 +188,7 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
             startY: y,
             tableWidth: pageW - 20,
             margin: { left: 10 },
-            body: [['', '', '', '', '', { content: formatCurrency(valorRecibido), styles: { fillColor: [211, 211, 211] } }, '', '']],
+            body: [['', '', '', '', '', { content: formatCurrency(valorRecibido), styles: { fillColor: [232, 235, 249], textColor: navyText, fontStyle: 'bold' } }, '', '']],
             bodyStyles: { fontSize: 11, cellPadding: 2.5, halign: 'right' },
             columnStyles: {
               0: { cellWidth: 25 },
@@ -204,9 +212,11 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
+      doc.setTextColor(27, 39, 102);
       doc.text(`TOTAL RECIBIDO ${formatCurrency(totalRecibidoGeneral)}`, pageW - 14, y + 8, { align: 'right' });
 
       y += 18;
+      doc.setTextColor(21, 32, 79);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       doc.text('Notas:', 14, y);
@@ -229,79 +239,103 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
     } catch (e) { alert('Error al generar PDF: ' + e); }
   }
 
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const numericCols = ['VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO'];
+  const headLabels: Record<string, string> = { RETENCION: 'RETENCIÓN' };
+  const resumenTipo = (tipo: string) => {
+    const list = allItems.filter(i => i.TIPO === tipo);
+    return { monto: list.reduce((s, i) => s + (parseFloat(i['VALOR RECIBIDO']) || 0), 0), cantidad: list.length };
+  };
+  const anulados = resumenTipo('ANULADO');
+  const cancelaciones = resumenTipo('CANCELACION');
+  const abonos = resumenTipo('ABONO');
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="bg-white dark:bg-gray-800 w-full max-w-5xl rounded-xl border border-zinc-200 dark:border-gray-600 shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-gray-700 shrink-0">
+    <div className="modal-backdrop flex items-center justify-center p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recibo-print-title"
+        className="sheet flex max-h-[90vh] w-full max-w-5xl flex-col"
+      >
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
           <div>
-            <h2 className="text-xl font-medium text-zinc-900 dark:text-white">Resumen de recibos</h2>
+            <p className="eyebrow mb-1">Reporte</p>
+            <h2 id="recibo-print-title" className="page-title">Resumen de recibos</h2>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={generarPDF} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 flex items-center gap-2">
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <button type="button" onClick={generarPDF} className="btn btn-primary">
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" strokeLinecap="round" strokeLinejoin="round"/>
                 <path d="M6 14h12v8H6v-8z" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
               Imprimir
             </button>
-            <button onClick={onClose} className="p-1 rounded-md text-zinc-400 hover:text-zinc-600 dark:text-gray-400 dark:hover:text-gray-300 hover:bg-zinc-100 dark:hover:bg-gray-700" aria-label="Cerrar">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round"/></svg>
+            <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Cerrar">
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round"/></svg>
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="flex items-center justify-between mb-6 pb-3 border-b border-zinc-200 dark:border-gray-700 text-sm">
-            <div className="flex gap-8">
-              <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Ruta</p><p className="font-medium text-zinc-900 dark:text-white">{rutaFiltro || '—'}</p></div>
-              <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Vendedor</p><p className="font-medium text-zinc-900 dark:text-white">{vendedorFiltro || '—'}</p></div>
-              <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Fecha</p><p className="font-medium text-zinc-900 dark:text-white">{new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</p></div>
-            </div>
+        <div className="flex-1 overflow-y-auto bg-mist/50 p-6">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-line bg-paper px-5 py-4">
+            <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+              <div><dt className="eyebrow mb-0.5 text-[10px]!">Ruta</dt><dd className="font-semibold text-ink">{rutaFiltro || '—'}</dd></div>
+              <div><dt className="eyebrow mb-0.5 text-[10px]!">Vendedor</dt><dd className="font-semibold text-ink">{vendedorFiltro || '—'}</dd></div>
+              <div><dt className="eyebrow mb-0.5 text-[10px]!">Fecha</dt><dd className="num text-[15px] font-semibold text-ink">{new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</dd></div>
+            </dl>
             <div className="text-right">
-              <p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Gran Total Recibido C$</p>
-              <p className="text-lg font-bold text-zinc-900 dark:text-white">{formatCurrency(granTotal)}</p>
+              <p className="eyebrow mb-0.5 text-[10px]!">Gran total recibido C$</p>
+              <p className="num text-[30px] font-bold leading-none text-royal">{formatCurrency(granTotal)}</p>
             </div>
           </div>
 
-          <div className="space-y-3 mb-6">
+          <div className="mb-2 space-y-3">
             {recibos.length === 0 ? (
-              <p className="text-center text-sm text-zinc-400 italic">Sin recibos para mostrar</p>
+              <p className="py-8 text-center text-sm text-ink-soft">Sin recibos para mostrar</p>
             ) : (
               recibos.map((r) => {
                 const items = r.order_list ? parseItems(r.order_list) : [];
+                const anulado = r.status === '4';
                 return (
-                  <div key={r.id} className={`border rounded-lg overflow-hidden ${r.status === '4' ? 'bg-red-100 dark:bg-red-900/40 border-zinc-200 dark:border-gray-700' : 'border-zinc-200 dark:border-gray-700'}`}>
-                    <div className="bg-zinc-50 dark:bg-gray-700/50 px-4 py-2.5 border-b border-zinc-200 dark:border-gray-700">
-                      <div className="grid grid-cols-5 gap-4 text-sm">
-                        <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Fecha</p><p className="font-medium text-zinc-900 dark:text-white">{formatDate(r.fecha_recibo)}</p></div>
-                        <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">No. Recibo</p><p className="font-medium text-zinc-900 dark:text-white">{r.recibo}</p></div>
-                        <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Codigo</p><p className="font-medium text-zinc-900 dark:text-white">{r.cod_cliente.replace(/[-\s]+$/g, '')}</p></div>
-                        <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Cliente</p><p className="font-medium text-zinc-900 dark:text-white break-words" title={r.name_cliente}>{r.name_cliente}</p></div>
-                        <div><p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-0.5">Total C$</p><p className="font-medium text-zinc-900 dark:text-white">{r.order_total || '0.00'}</p></div>
-                      </div>
+                  <div key={r.id} className={`overflow-hidden rounded-2xl border ${anulado ? 'border-danger/30 bg-danger-soft' : 'border-line bg-paper'}`}>
+                    <div className={`border-b px-4 py-3 ${anulado ? 'border-danger/20' : 'border-line bg-mist'}`}>
+                      <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
+                        <div><dt className="eyebrow mb-0.5 text-[10px]!">Fecha</dt><dd className="num text-[15px] font-semibold text-ink">{formatDate(r.fecha_recibo)}</dd></div>
+                        <div>
+                          <dt className="eyebrow mb-0.5 text-[10px]!">Núm. recibo</dt>
+                          <dd className="flex flex-wrap items-center gap-2">
+                            <span className="num text-[15px] font-bold text-navy">{r.recibo}</span>
+                            {anulado && <span className="badge badge-bad">Anulado</span>}
+                          </dd>
+                        </div>
+                        <div><dt className="eyebrow mb-0.5 text-[10px]!">Código</dt><dd className="num text-[15px] font-semibold text-ink">{r.cod_cliente.replace(/[-\s]+$/g, '')}</dd></div>
+                        <div><dt className="eyebrow mb-0.5 text-[10px]!">Cliente</dt><dd className="break-words font-semibold text-ink" title={r.name_cliente}>{r.name_cliente}</dd></div>
+                        <div><dt className="eyebrow mb-0.5 text-[10px]!">Total C$</dt><dd className="num text-[17px] font-bold text-navy">{r.order_total || '0.00'}</dd></div>
+                      </dl>
                     </div>
                     {items.length > 0 && (
                       <div className="overflow-x-auto">
-                        <table className="min-w-full text-xs">
-                          <thead><tr className="bg-zinc-100 dark:bg-gray-700/30">
-                            {['FACTURA', 'VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO', 'TIPO'].map(h => {
-                              const numericCols = ['VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO'];
-                              return (
-                                <th key={h} className={`whitespace-nowrap px-3 py-1.5 font-semibold uppercase tracking-wider text-zinc-500 dark:text-gray-400${numericCols.includes(h) ? ' text-right' : ' text-left'}`}>{h}</th>
-                              );
-                            })}
+                        <table className="data-table text-xs!">
+                          <caption className="sr-only">Facturas del recibo {r.recibo}</caption>
+                          <thead><tr>
+                            {['FACTURA', 'VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO', 'TIPO'].map(h => (
+                              <th key={h} scope="col" className={`px-3! py-2! bg-paper! ${numericCols.includes(h) ? 'text-right!' : ''}`}>{headLabels[h] ?? h}</th>
+                            ))}
                           </tr></thead>
-                          <tbody className="divide-y divide-zinc-100 dark:divide-gray-800">
-                            {items.map((item, i) => {
-                              const numericCols = ['VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO'];
-                              return (
-                                <tr key={i}>{['FACTURA', ...numericCols, 'TIPO'].map(col => (
-                                  <td key={col} className={`whitespace-nowrap px-3 py-1.5 text-zinc-700 dark:text-gray-300${numericCols.includes(col) ? ' text-right' : ''}`}>
-                                    {numericCols.includes(col) ? (item[col] ? formatCurrency(parseFloat(item[col])) : '—') : (item[col] || '—')}
-                                  </td>
-                                ))}</tr>
-                              );
-                            })}
+                          <tbody>
+                            {items.map((item, i) => (
+                              <tr key={i}>{['FACTURA', ...numericCols, 'TIPO'].map(col => (
+                                <td key={col} className={`whitespace-nowrap px-3! py-2! ${numericCols.includes(col) || col === 'FACTURA' ? 'num text-[13px]' : 'text-[11px] font-bold tracking-wide'}${numericCols.includes(col) ? ' text-right' : ''}${col === 'VALOR RECIBIDO' ? ' font-semibold text-navy!' : ''}`}>
+                                  {numericCols.includes(col) ? (item[col] ? formatCurrency(parseFloat(item[col])) : '—') : (item[col] || '—')}
+                                </td>
+                              ))}</tr>
+                            ))}
                           </tbody>
                         </table>
                       </div>
@@ -313,20 +347,22 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-zinc-100 dark:border-gray-700 space-y-3 shrink-0">
+        <div className="shrink-0 space-y-3 border-t border-line px-6 pb-6 pt-4">
           <div>
-            <label className="text-[11px] uppercase tracking-widest text-zinc-400 mb-1 block font-medium">Nota</label>
-            <textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={2}
-              className="w-full rounded-lg border border-zinc-200 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-zinc-700 dark:text-gray-300 resize-none"
-              placeholder="Escribe una nota..." />
+            <label htmlFor="recibo-print-nota" className="field-label">Nota</label>
+            <textarea
+              id="recibo-print-nota"
+              value={nota} onChange={(e) => setNota(e.target.value)} rows={2}
+              className="input min-h-16! resize-none"
+              placeholder="Escribe una nota para el reporte…" />
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <span className="text-xs font-semibold text-red-600">{formatCurrency(allItems.filter(i => i.TIPO === 'ANULADO').reduce((s, i) => s + (parseFloat(i['VALOR RECIBIDO']) || 0), 0))} | ({allItems.filter(i => i.TIPO === 'ANULADO').length})</span>
-              <span className="text-xs font-semibold text-green-600">{formatCurrency(allItems.filter(i => i.TIPO === 'CANCELACION').reduce((s, i) => s + (parseFloat(i['VALOR RECIBIDO']) || 0), 0))} | ({allItems.filter(i => i.TIPO === 'CANCELACION').length})</span>
-              <span className="text-xs font-semibold text-blue-600">{formatCurrency(allItems.filter(i => i.TIPO === 'ABONO').reduce((s, i) => s + (parseFloat(i['VALOR RECIBIDO']) || 0), 0))} | ({allItems.filter(i => i.TIPO === 'ABONO').length})</span>
-            </div>
-            <button onClick={onClose} className="text-sm px-5 py-2 rounded-lg border border-zinc-200 dark:border-gray-600 text-zinc-600 dark:text-gray-300 hover:bg-zinc-50 dark:hover:bg-gray-700 shrink-0">Cerrar</button>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <ul className="flex flex-wrap items-center gap-2" aria-label="Totales por tipo">
+              <li className="badge badge-bad"><span>Anulado</span><span className="num text-[13px]">{formatCurrency(anulados.monto)} ({anulados.cantidad})</span></li>
+              <li className="badge badge-ok"><span>Cancelación</span><span className="num text-[13px]">{formatCurrency(cancelaciones.monto)} ({cancelaciones.cantidad})</span></li>
+              <li className="badge badge-info"><span>Abono</span><span className="num text-[13px]">{formatCurrency(abonos.monto)} ({abonos.cantidad})</span></li>
+            </ul>
+            <button type="button" onClick={onClose} className="btn btn-line shrink-0">Cerrar</button>
           </div>
         </div>
       </div>

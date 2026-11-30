@@ -1,0 +1,23 @@
+---
+interface Props {
+  title: string;
+}
+---
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#2b3b9e" />
+<title>{Astro.props.title} | CarteraCobro · Unimark</title>
+<script is:inline>
+  // Aplica el sidebar colapsado antes del primer pintado para evitar el salto al recargar
+  try {
+    if (localStorage.getItem('cc:sidebar-collapsed') === 'true') document.documentElement.dataset.sidebarCollapsed = 'true';
+  } catch {}
+</script>
+<link rel="icon"type="image/svg+xml" href="/favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Barlow+Condensed:wght@600;700;800&display=swap"
+  rel="stylesheet"
+/>

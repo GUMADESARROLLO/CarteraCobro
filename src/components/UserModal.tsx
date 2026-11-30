@@ -82,15 +82,25 @@ export default function UserModal({ user, onClose, onSaved }: UserModalProps) {
     }
   }
 
+  const titleId = 'user-modal-title';
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl dark:bg-gray-800">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-            {isEdit ? 'Editar usuario' : 'Nuevo usuario'}
-          </h2>
-          <button onClick={onClose} className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700">
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div className="modal-backdrop flex items-end justify-center p-4 sm:items-center">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="sheet w-full max-w-md p-6 pb-8 sm:p-7 sm:pb-9"
+      >
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <p className="eyebrow">Usuarios</p>
+            <h2 id={titleId} className="mt-1 font-display text-xl font-black tracking-tight text-royal">
+              {isEdit ? 'Editar usuario' : 'Nuevo usuario'}
+            </h2>
+          </div>
+          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon -mr-2 -mt-1" aria-label="Cerrar">
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
@@ -98,66 +108,67 @@ export default function UserModal({ user, onClose, onSaved }: UserModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Nombre</label>
+            <label htmlFor="user-name" className="field-label">Nombre</label>
             <input
+              id="user-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              autoFocus
+              autoComplete="name"
+              className="input"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
+            <label htmlFor="user-email" className="field-label">Correo electrónico</label>
             <input
+              id="user-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              autoComplete="email"
+              className="input"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Contraseña {isEdit && <span className="text-xs text-gray-400">(dejar vacio para mantener)</span>}
+            <label htmlFor="user-password" className="field-label">
+              Contraseña {isEdit && <span className="font-normal text-ink-soft">(déjala vacía para mantenerla)</span>}
             </label>
             <input
+              id="user-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required={!isEdit}
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              autoComplete="new-password"
+              className="input"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Rol</label>
+            <label htmlFor="user-role" className="field-label">Rol</label>
             <select
+              id="user-role"
               value={role}
               onChange={(e) => setRole(e.target.value as 'Admin' | 'Cartera')}
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              className="input"
             >
               <option value="Admin">Admin</option>
               <option value="Cartera">Cartera</option>
             </select>
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
-            >
+          <div className="flex flex-col-reverse gap-3 pt-3 sm:flex-row sm:justify-end">
+            <button type="button" onClick={onClose} className="btn btn-line">
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {saving ? 'Guardando...' : 'Guardar'}
+            <button type="submit" disabled={saving} className="btn btn-primary">
+              {saving && <span className="spinner h-4 w-4 border-2" aria-hidden="true" />}
+              {saving ? 'Guardando…' : 'Guardar'}
             </button>
           </div>
         </form>

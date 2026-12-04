@@ -34,8 +34,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const conditions: string[] = [];
   const params: unknown[] = [];
 
-  if (fechaDesde) { conditions.push('DATE(fecha_recibo) >= ?'); params.push(fechaDesde); }
-  if (fechaHasta) { conditions.push('DATE(fecha_recibo) <= ?'); params.push(fechaHasta); }
+  // fecha_recibo es DATE: comparar la columna sin envolverla en DATE() permite usar idx_fecha / idx_ruta_fecha
+  if (fechaDesde) { conditions.push('fecha_recibo >= ?'); params.push(fechaDesde); }
+  if (fechaHasta) { conditions.push('fecha_recibo <= ?'); params.push(fechaHasta); }
   if (vendedor) { conditions.push('ruta = ?'); params.push(vendedor); }
   if (buscar) { conditions.push('(recibo LIKE ? OR name_cliente LIKE ?)'); params.push(`%${buscar}%`, `%${buscar}%`); }
 

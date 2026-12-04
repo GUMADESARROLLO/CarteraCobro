@@ -54,13 +54,14 @@ export const GET: APIRoute = async ({ request, locals }) => {
     params.push(`%${ruta}%`);
   }
 
+  // fecha es DATETIME: rango semiabierto sobre la columna (sin DATE()) para que use idx_fecha / idx_*_fecha
   if (fechaDesde) {
-    conditions.push('DATE(fecha) >= ?');
+    conditions.push('fecha >= ?');
     params.push(fechaDesde);
   }
 
   if (fechaHasta) {
-    conditions.push('DATE(fecha) <= ?');
+    conditions.push('fecha < DATE_ADD(?, INTERVAL 1 DAY)');
     params.push(fechaHasta);
   }
 

@@ -88,7 +88,7 @@ export default function SolicitudModal({ solicitud, onClose, onAprobar, onRechaz
         <div className="flex items-start justify-between gap-4 border-b border-line px-6 pb-4 pt-5">
           <div>
             <p className="eyebrow mb-1">Solicitud de incremento</p>
-            <h2 id={titleId} className="num text-3xl font-bold leading-none text-royal">
+            <h2 id={titleId} className="num text-xl font-bold leading-none text-royal">
               {solicitud.codigo}
             </h2>
           </div>
@@ -118,7 +118,7 @@ export default function SolicitudModal({ solicitud, onClose, onAprobar, onRechaz
               {initials}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold leading-tight text-ink" title={solicitud.cliente}>
+              <p className="break-words text-sm font-semibold leading-snug text-ink">
                 {solicitud.cliente}
               </p>
               <p className="mt-0.5 text-xs text-ink-soft">
@@ -161,17 +161,18 @@ export default function SolicitudModal({ solicitud, onClose, onAprobar, onRechaz
 
           {/* Motivo y resolución */}
           <div className="overflow-hidden rounded-2xl border border-line text-sm">
-            {solicitud.motivo && (
-              <div className="border-b border-line px-4 py-3">
-                <p className="eyebrow mb-1.5 flex items-center gap-2">
-                  <svg className="h-3.5 w-3.5 text-cyan-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" strokeLinecap="round" />
-                  </svg>
-                  Motivo
-                </p>
-                <p className="leading-relaxed text-ink">{solicitud.motivo}</p>
-              </div>
-            )}
+            {/* La razón por la que se pide el incremento: siempre visible, antes de la resolución */}
+            <div className="border-b border-line bg-info-soft/60 px-4 py-3">
+              <p className="eyebrow mb-1.5 flex items-center gap-2">
+                <svg className="h-3.5 w-3.5 text-cyan-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" strokeLinecap="round" />
+                </svg>
+                Motivo de la solicitud
+              </p>
+              <p className="leading-relaxed text-ink">
+                {solicitud.motivo?.trim() || <span className="italic text-ink-soft">Sin motivo registrado</span>}
+              </p>
+            </div>
             <div className="px-4 py-3">
               <p className="eyebrow mb-1.5 flex items-center gap-2">
                 <svg className="h-3.5 w-3.5 text-cyan-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

@@ -470,7 +470,7 @@ export default function SolicitudesTable() {
                     <tr key={s.id}>
                       <td className="num whitespace-nowrap font-semibold text-navy!">{s.codigo}</td>
                       <td className="num whitespace-nowrap text-ink-soft!">{s.ruta}</td>
-                      <td className="max-w-40 truncate" title={s.cliente}>{s.cliente}</td>
+                      <td className="min-w-64 whitespace-normal break-words leading-snug">{s.cliente}</td>
                       <td className="num whitespace-nowrap text-ink-soft!">{s.cod_cliente.replace(/[-\s]+$/g, '')}</td>
                       <td className="num whitespace-nowrap text-right text-base font-semibold text-navy!">{formatMoney(s.monto)}</td>
                       <td className="num whitespace-nowrap text-ink-soft!">{formatDate(s.fecha)}</td>

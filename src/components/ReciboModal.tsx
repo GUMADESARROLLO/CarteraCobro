@@ -9,6 +9,7 @@ interface Recibo {
   ruta: string;
   order_total: string;
   order_list: string;
+  comment?: string | null;
 }
 
 interface Props {
@@ -121,6 +122,13 @@ export default function ReciboModal({ recibo, onClose }: Props) {
                   <p className="num text-[22px] font-semibold leading-none text-ink">{formatDate(recibo.fecha_recibo)}</p>
                 </div>
               </div>
+
+              {recibo.comment?.trim() && (
+                <div className="rounded-2xl border border-line bg-mist px-4 py-3">
+                  <p className="eyebrow mb-1">En concepto de</p>
+                  <p className="text-[15px] font-semibold text-ink">{recibo.comment.trim()}</p>
+                </div>
+              )}
 
               {items.length > 0 && (
                 <div className="overflow-x-auto rounded-2xl border border-line bg-paper">

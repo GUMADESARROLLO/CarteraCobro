@@ -1,7 +1,6 @@
 import type { APIRoute } from 'astro';
 import { query } from '../../lib/db';
 import type { RowDataPacket } from 'mysql2/promise';
-import * as XLSX from 'xlsx';
 
 interface ReciboRow extends RowDataPacket {
   id: number;
@@ -28,8 +27,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const fechaDesde = url.searchParams.get('fecha_desde') || '';
   const fechaHasta = url.searchParams.get('fecha_hasta') || '';
   const buscar = url.searchParams.get('buscar') || '';
-  const exportCsv = url.searchParams.get('export') === 'csv';
-  const limit = exportCsv ? 10000 : 20;
+  // all=1: todos los recibos del filtro (sin paginar), para la vista previa de exportación a Excel
+  const all = url.searchParams.get('all') === '1';
+  const limit = all ? 10000 : 20;
 
   const conditions: string[] = [];
   const params: unknown[] = [];
@@ -41,31 +41,16 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  if (exportCsv) {
+  if (all) {
     const rows = await query<ReciboRow[]>(
-      `SELECT id, recibo, cod_cliente, name_cliente, fecha_recibo, ruta, order_total, order_list, status
-       FROM tbl_order_recibo ${where} ORDER BY recibo DESC LIMIT ?`,
+      `SELECT id, recibo, cod_cliente, name_cliente, DATE_FORMAT(fecha_recibo, '%Y-%m-%d') AS fecha_recibo,
+              ruta, order_total, order_list, comment, status
+       FROM tbl_order_recibo ${where} ORDER BY fecha_recibo ASC, CAST(recibo AS UNSIGNED) ASC LIMIT ?`,
       [...params, limit]
     );
-    const data = rows.map((r) => ({
-      'NUM. REC.': r.recibo,
-      Cliente: r.cod_cliente,
-      Nombre: r.name_cliente,
-      Fecha: r.fecha_recibo,
-      Vendedor: r.ruta,
-      Total: r.order_total,
-      Detalles: r.order_list ?? '',
-    }));
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(data);
-    XLSX.utils.book_append_sheet(wb, ws, 'Recibos');
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    return new Response(buf, {
+    return new Response(JSON.stringify({ data: rows.map((r) => ({ ...r })) }), {
       status: 200,
-      headers: {
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': 'attachment; filename=recibos.xlsx',
-      },
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 
@@ -75,7 +60,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const totalPages = Math.ceil(total / limit);
 
   const rows = await query<ReciboRow[]>(
-    `SELECT id, recibo, cod_cliente, name_cliente, fecha_recibo, ruta, order_total, order_list, status
+    `SELECT id, recibo, cod_cliente, name_cliente, fecha_recibo, ruta, order_total, order_list, comment, status
      FROM tbl_order_recibo ${where} ORDER BY recibo DESC LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );

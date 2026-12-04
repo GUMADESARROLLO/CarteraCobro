@@ -83,8 +83,6 @@ export default function SolicitudesTable() {
   fechaHastaRef.current = fechaHasta;
   vendedorRef.current = vendedorSel;
 
-  const yearActual = new Date().getFullYear();
-
   const [selectionRange, setSelectionRange] = useState({
     startDate: firstOfMonth,
     endDate: today,
@@ -366,8 +364,6 @@ export default function SolicitudesTable() {
                     direction="vertical"
                     staticRanges={staticRanges}
                     inputRanges={[]}
-                    minDate={new Date(`${yearActual}-05-01`)}
-                    maxDate={new Date(`${yearActual}-09-20`)}
                     moveRangeOnFirstSelection={false}
                     rangeColors={['#2b3b9e']}
                     color="#2b3b9e"

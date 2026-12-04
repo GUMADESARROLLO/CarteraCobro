@@ -11,6 +11,7 @@ interface Recibo {
   ruta: string;
   order_total: string;
   order_list: string;
+  comment?: string | null;
   status: string;
 }
 
@@ -31,7 +32,7 @@ function formatDate(dateStr: string) {
   return dt.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-function parseItems(orderList: string): Record<string, string>[] {
+export function parseItems(orderList: string): Record<string, string>[] {
   const parseLine = (line: string) => {
     const parts = line.replace(/^\[|\]$/g, '').split(';').map(s => s.replace(/^[\[\],\s]+|[\[\],\s]+$/g, ''));
     return {
@@ -43,6 +44,7 @@ function parseItems(orderList: string): Record<string, string>[] {
       'VALOR RECIBIDO': parts[5] ?? '',
       SALDO: parts[6] ?? '',
       TIPO: ((parts[8] || parts[7]) ?? '').toUpperCase(),
+      TIPO_RAW: (parts[8] || parts[7]) ?? '',
     };
   };
 
@@ -59,7 +61,7 @@ function parseItems(orderList: string): Record<string, string>[] {
 
 export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vendedorFiltro, onClose }: Props) {
   const [nota, setNota] = useState('');
-  const recibos = [...recibosRaw].sort((a, b) => b.recibo.localeCompare(a.recibo));
+  const recibos = [...recibosRaw].sort((a, b) => a.recibo.localeCompare(b.recibo, undefined, { numeric: true }));
 
   const allItems: Record<string, string>[] = recibos.flatMap((r) => {
     const items: Record<string, string>[] = r.order_list ? parseItems(r.order_list) : [];
@@ -67,175 +69,186 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
   });
   const granTotal = allItems.reduce((s, i) => s + (parseFloat(i['VALOR RECIBIDO']) || 0), 0);
 
+  // Formato del resumen de SAC: escala de grises, A4, cuadrícula común de 8 columnas
+  function fechaHora(d: Date) {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+
   function renderCabecera(doc: jsPDF) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    doc.setTextColor(27, 39, 102);
-    doc.text('RECIBOS PAGADOS:', doc.internal.pageSize.getWidth() / 2, 16, { align: 'center' });
-
-    const fechaStr = new Date().toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
-    doc.setDrawColor(41, 182, 232);
-    doc.setLineWidth(0.8);
-    doc.line(14, 20, doc.internal.pageSize.getWidth() - 14, 20);
-    doc.setTextColor(21, 32, 79);
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
-    doc.text('EJECUTIVO:', 14, 26);
-    doc.setFont('helvetica', 'normal');
-    doc.text(vendedorFiltro || '—', 38, 26);
+    const pageW = doc.internal.pageSize.getWidth();
+    doc.setTextColor(0, 0, 0);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('FECHA:', doc.internal.pageSize.getWidth() - 50, 26, { align: 'right' });
+    doc.setFontSize(13);
+    doc.text('RECIBOS PAGADOS:', pageW / 2, 20, { align: 'center' });
+
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text('EJECUTIVO:', 14, 30);
     doc.setFont('helvetica', 'normal');
-    doc.text(fechaStr, doc.internal.pageSize.getWidth() - 14, 26, { align: 'right' });
+    doc.text(vendedorFiltro || '—', 14 + doc.getTextWidth('EJECUTIVO: ') + 1, 30);
+
+    const xFecha = pageW / 2 + 10;
+    doc.setFont('helvetica', 'bold');
+    doc.text('FECHA:', xFecha, 30);
+    doc.setFont('helvetica', 'normal');
+    doc.text(fechaHora(new Date()), xFecha + doc.getTextWidth('FECHA: ') + 1, 30);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('RUTA:', 14, 33);
+    doc.text('RUTA:', 14, 35);
     doc.setFont('helvetica', 'normal');
-    doc.text(rutaFiltro || '—', 30, 33);
+    doc.text(rutaFiltro || '—', 14 + doc.getTextWidth('RUTA: ') + 1, 35);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
-    doc.setTextColor(43, 59, 158);
-    doc.text('DETALLE DE RECIBOS DE PAGADOS', doc.internal.pageSize.getWidth() / 2, 44, { align: 'center' });
-    doc.setTextColor(21, 32, 79);
+    doc.text('DETALLE DE RECIBOS DE PAGADOS', pageW / 2, 47, { align: 'center' });
   }
 
   function generarPDF() {
     try {
-      const doc = new jsPDF('p', 'mm', 'letter');
+      const doc = new jsPDF('p', 'mm', 'a4');
       const pageW = doc.internal.pageSize.getWidth();
-      const darkHead: [number, number, number] = [43, 59, 158];   // azul rey #2b3b9e
-      const whiteText: [number, number, number] = [255, 255, 255];
-      const blackHead: [number, number, number] = [41, 182, 232]; // cian #29b6e8
-      const navyText: [number, number, number] = [27, 39, 102];   // navy #1b2766
-      let y = 52;
+      const pageH = doc.internal.pageSize.getHeight();
+      const margin = 14;
+
+      const grisCabecera: [number, number, number] = [217, 217, 217];
+      const grisFila: [number, number, number] = [242, 242, 242];
+      const blanco: [number, number, number] = [255, 255, 255];
+      const negro: [number, number, number] = [0, 0, 0];
+
+      const detailHead = ['FACTURA', 'VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO', 'TIPO'];
+      const moneyCols = new Set(['VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO']);
+      const conPrefijo = (t: string) => (/^C\$/.test(t.trim()) ? t.trim() : `C$ ${t.trim() || '0.00'}`);
 
       renderCabecera(doc);
-      let totalRecibidoGeneral = 0;
-      let itemCount = 0;
 
-      for (const r of recibos) {
-        itemCount++;
+      let totalRecibidoGeneral = 0;
+      const body: any[] = [];
+
+      recibos.forEach((r, idx) => {
         const items = r.order_list ? parseItems(r.order_list) : [];
         const valorRecibido = items.reduce((s, i) => s + (parseFloat(i['VALOR RECIBIDO']) || 0), 0);
         totalRecibidoGeneral += valorRecibido;
+        const anulado = r.status === '4';
+        // En los anulados el nombre del cliente no existe: se muestra el motivo de anulación
+        const nombre = anulado && r.comment?.trim() ? r.comment.trim() : r.name_cliente;
 
-        if (y > 245) { doc.addPage(); y = 15; }
+        const filaRecibo = { fillColor: grisFila, minCellHeight: 12, valign: 'middle' as const };
+        body.push([
+          { content: String(idx + 1), styles: { ...filaRecibo, fontStyle: 'bold' } },
+          { content: formatDate(r.fecha_recibo), styles: filaRecibo },
+          { content: r.recibo, styles: filaRecibo },
+          { content: nombre, colSpan: 3, styles: { ...filaRecibo, halign: 'left' } },
+          { content: r.cod_cliente.replace(/[-\s]+$/g, ''), styles: filaRecibo },
+          { content: conPrefijo(r.order_total || '0.00'), styles: filaRecibo },
+        ]);
 
-        // — Main recibo row (dark head, white body) —
-          autoTable(doc, {
-          startY: y,
-          tableWidth: pageW - 20,
-          margin: { left: 10 },
-          head: [['Item', 'Fecha', 'No. de Recibo pago', { content: 'Nombre del cliente', colSpan: 2 }, 'Codigo', 'Total C$']],
-          headStyles: { fillColor: darkHead, textColor: whiteText, fontStyle: 'bold', fontSize: 11, halign: 'center', cellPadding: 2.5 },
-          body: [[
-            { content: String(itemCount), styles: { halign: 'center', fontStyle: 'bold', fontSize: 11, cellPadding: 2.5 } },
-            formatDate(r.fecha_recibo),
-            r.recibo,
-            { content: r.name_cliente, colSpan: 2, styles: { fontSize: 11, cellPadding: 2.5 } },
-            r.cod_cliente.replace(/[-\s]+$/g, ''),
-            r.order_total || '0.00',
-          ]],
-          bodyStyles: { fontSize: 11, cellPadding: 2.5 },
-          columnStyles: {
-            0: { cellWidth: 16, halign: 'center' },
-            1: { cellWidth: 24, halign: 'center' },
-            2: { cellWidth: 34, halign: 'center' },
-            3: { cellWidth: 60 },
-            4: { cellWidth: 7 },
-            5: { cellWidth: 20, halign: 'center' },
-            6: { cellWidth: 30, halign: 'right' },
-          },
-        });
-        y = (doc as any).lastAutoTable.finalY + 2;
-
-        // — Detail sub-table (black head, alternating rows) —
         if (items.length > 0) {
-          if (y > 250) { doc.addPage(); y = 20; }
-
-          const detailHead = ['FACTURA', 'VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO', 'TIPO'];
-
-          autoTable(doc, {
-            startY: y,
-            tableWidth: pageW - 20,
-            margin: { left: 10 },
-            head: [detailHead],
-            headStyles: { fillColor: blackHead, textColor: navyText, fontStyle: 'bold', fontSize: 8, halign: 'center', cellPadding: 2 },
-            body: items.map((item) => detailHead.map((col, ci) => {
-              if (ci === 0 || ci === 7) return item[col] || '';
+          body.push(detailHead.map((h) => ({
+            content: h,
+            styles: { fillColor: grisCabecera, fontStyle: 'bold', valign: 'middle' as const },
+          })));
+          for (const item of items) {
+            const n = (k: string) => parseFloat(item[k]) || 0;
+            // Igual que SAC: el saldo se calcula a partir de la factura, no se toma el guardado
+            const saldo = Math.round((n('VALOR FACTURA') - n('VALOR N/C') - n('RETENCION') - n('DESCUENTO') - n('VALOR RECIBIDO')) * 100) / 100;
+            body.push(detailHead.map((col) => {
+              if (col === 'TIPO') return item.TIPO_RAW || item.TIPO || '';
+              if (col === 'SALDO') return formatCurrency(saldo === 0 ? 0 : saldo);
+              if (!moneyCols.has(col)) return item[col] || '';
               const num = parseFloat(item[col]);
               return isNaN(num) ? (item[col] || '') : formatCurrency(num);
-            })),
-            bodyStyles: { fontSize: 8, cellPadding: 2 },
-            alternateRowStyles: { fillColor: [242, 245, 250] },
-            columnStyles: {
-              0: { cellWidth: 25, halign: 'center' },
-              1: { cellWidth: 30, halign: 'right' },
-              2: { cellWidth: 22, halign: 'right' },
-              3: { cellWidth: 22, halign: 'right' },
-              4: { cellWidth: 22, halign: 'right' },
-              5: { cellWidth: 30, halign: 'right' },
-              6: { cellWidth: 27, halign: 'right' },
-              7: { cellWidth: 18, halign: 'center' },
-            },
-          });
-          y = (doc as any).lastAutoTable.finalY;
-
-          // — Subtotal row for this recibo —
-          autoTable(doc, {
-            startY: y,
-            tableWidth: pageW - 20,
-            margin: { left: 10 },
-            body: [['', '', '', '', '', { content: formatCurrency(valorRecibido), styles: { fillColor: [232, 235, 249], textColor: navyText, fontStyle: 'bold' } }, '', '']],
-            bodyStyles: { fontSize: 11, cellPadding: 2.5, halign: 'right' },
-            columnStyles: {
-              0: { cellWidth: 25 },
-              1: { cellWidth: 30 },
-              2: { cellWidth: 22 },
-              3: { cellWidth: 22 },
-              4: { cellWidth: 22 },
-              5: { cellWidth: 30 },
-              6: { cellWidth: 27 },
-              7: { cellWidth: 18 },
-            },
-          });
-          y = (doc as any).lastAutoTable.finalY + 4;
-        } else {
-          y += 4;
+            }).map((content) => ({ content, styles: { fillColor: blanco, cellPadding: { top: 0.8, bottom: 0.8, left: 1, right: 1 } } })));
+          }
+          body.push(detailHead.map((col) => (
+            col === 'VALOR RECIBIDO'
+              ? { content: formatCurrency(valorRecibido), styles: { fillColor: grisCabecera } }
+              : { content: '', styles: { fillColor: blanco } }
+          )));
         }
+
+        // Separación entre recibos
+        body.push([{ content: '', colSpan: 8, styles: { fillColor: blanco, minCellHeight: 6, cellPadding: 0 } }]);
+      });
+
+      autoTable(doc, {
+        startY: 53,
+        margin: { left: margin, right: margin, top: 14 },
+        tableWidth: pageW - margin * 2,
+        theme: 'plain',
+        showHead: 'everyPage',
+        rowPageBreak: 'avoid',
+        head: [[
+          'Item', 'Fecha', 'No. de Recibo pago',
+          { content: 'Nombre del cliente', colSpan: 3 },
+          'Codigo', 'Total C$',
+        ]],
+        headStyles: { fillColor: grisCabecera, textColor: negro, fontStyle: 'bold', valign: 'middle' },
+        body,
+        styles: {
+          font: 'helvetica',
+          fontSize: 8.5,
+          textColor: negro,
+          halign: 'center',
+          cellPadding: 1.6,
+          lineColor: blanco,
+          lineWidth: { left: 0.5, right: 0.5 },
+          overflow: 'linebreak',
+        },
+        columnStyles: {
+          0: { cellWidth: 18 },
+          1: { cellWidth: 23 },
+          2: { cellWidth: 21 },
+          3: { cellWidth: 22 },
+          4: { cellWidth: 24 },
+          5: { cellWidth: 24 },
+          6: { cellWidth: 22 },
+          7: { cellWidth: 28 },
+        },
+      });
+
+      let y = (doc as any).lastAutoTable.finalY + 2;
+
+      // — Pie: notas, total y firmas —
+      if (y > pageH - 80) { doc.addPage(); y = 20; }
+
+      const notasW = 100;
+      const notasH = 17;
+      doc.setDrawColor(200, 200, 200);
+      doc.setLineWidth(0.3);
+      doc.rect(margin, y, notasW, notasH);
+      doc.setTextColor(0, 0, 0);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text('Notas:', margin + notasW / 2, y + 7, { align: 'center' });
+      if (nota.trim()) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.text(doc.splitTextToSize(nota.trim(), notasW - 6).slice(0, 2), margin + 3, y + 12);
       }
 
-      // — Footer —
-      if (y > 225) { doc.addPage(); y = 20; }
-
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(27, 39, 102);
-      doc.text(`TOTAL RECIBIDO ${formatCurrency(totalRecibidoGeneral)}`, pageW - 14, y + 8, { align: 'right' });
+      doc.setFontSize(8.5);
+      const totalFmt = new Intl.NumberFormat('es-NI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(totalRecibidoGeneral);
+      doc.text(totalFmt, pageW - margin, y + 7, { align: 'right' });
+      doc.text('TOTAL RECIBIDO C$', pageW - margin - 26, y + 7, { align: 'right' });
 
-      y += 18;
-      doc.setTextColor(21, 32, 79);
+      const firmaY = y + notasH + 45;
+      const xIzq = margin + 50;
+      const xDer = pageW - margin - 50;
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.2);
+      doc.line(xIzq - 32, firmaY, xIzq + 32, firmaY);
+      doc.line(xDer - 32, firmaY, xDer + 32, firmaY);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.text('Notas:', 14, y);
-      doc.setFont('helvetica', 'normal');
-      doc.text(doc.splitTextToSize(nota || '__________________________________', pageW - 28), 14, y + 5);
+      doc.setFontSize(8.5);
+      doc.text('Entregué Conforme:', xIzq, firmaY + 4, { align: 'center' });
+      doc.text('Ejecutivo de Ventas', xIzq, firmaY + 9, { align: 'center' });
+      doc.text('Recibí Conforme', xDer, firmaY + 4, { align: 'center' });
+      doc.text('Cartera y Cobro', xDer, firmaY + 9, { align: 'center' });
 
-      y += 18;
-      const firmaY = y + 16;
-      doc.setFontSize(9);
-      doc.text('_____________________________________', 30, firmaY);
-      doc.text('_____________________________________', pageW - 30, firmaY, { align: 'right' });
-      doc.setFont('helvetica', 'bold');
-      doc.text('Entregué Conforme:', 30, firmaY + 5);
-      doc.text('Recibí Conforme', pageW - 30, firmaY + 5, { align: 'right' });
-      doc.setFont('helvetica', 'normal');
-      doc.text('Ejecutivo de Ventas', 30, firmaY + 10);
-      doc.text('Cartera y Cobro', pageW - 30, firmaY + 10, { align: 'right' });
-
-      doc.save('reporte-recibos.pdf');
+      doc.save('Resumen.pdf');
     } catch (e) { alert('Error al generar PDF: ' + e); }
   }
 
@@ -310,14 +323,18 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
                         <div>
                           <dt className="eyebrow mb-0.5 text-[10px]!">Núm. recibo</dt>
                           <dd className="flex flex-wrap items-center gap-2">
-                            <span className="num text-[15px] font-bold text-navy">{r.recibo}</span>
-                            {anulado && <span className="badge badge-bad">Anulado</span>}
-                          </dd>
+                            <span className="num text-[15px] font-bold text-navy">{r.recibo}</span>                          </dd>
                         </div>
                         <div><dt className="eyebrow mb-0.5 text-[10px]!">Código</dt><dd className="num text-[15px] font-semibold text-ink">{r.cod_cliente.replace(/[-\s]+$/g, '')}</dd></div>
                         <div><dt className="eyebrow mb-0.5 text-[10px]!">Cliente</dt><dd className="break-words font-semibold text-ink" title={r.name_cliente}>{r.name_cliente}</dd></div>
                         <div><dt className="eyebrow mb-0.5 text-[10px]!">Total C$</dt><dd className="num text-[17px] font-bold text-navy">{r.order_total || '0.00'}</dd></div>
                       </dl>
+                      {r.comment?.trim() && (
+                        <p className="mt-3 text-sm text-ink">
+                          <span className="eyebrow mr-2 text-[10px]!">En concepto de:</span>
+                          <span className="font-semibold">{r.comment.trim()}</span>
+                        </p>
+                      )}
                     </div>
                     {items.length > 0 && (
                       <div className="overflow-x-auto">

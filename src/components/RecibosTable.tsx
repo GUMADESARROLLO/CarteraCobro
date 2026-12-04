@@ -8,6 +8,7 @@ import SkeletonTable from './SkeletonTable';
 import ToastContainer, { addToast } from './Toast';
 import ReciboModal from './ReciboModal';
 import ReciboPrintModal from './ReciboPrintModal';
+import RecibosExportModal from './RecibosExportModal';
 
 interface Recibo {
   id: number;
@@ -18,6 +19,7 @@ interface Recibo {
   ruta: string;
   order_total: string;
   order_list: string;
+  comment: string | null;
   status: string;
 }
 
@@ -47,6 +49,7 @@ export default function RecibosTable() {
   const [applied, setApplied] = useState(1);
   const [revisarRecibo, setRevisarRecibo] = useState<Recibo | null>(null);
   const [imprimirData, setImprimirData] = useState<Recibo[] | null>(null);
+  const [showExport, setShowExport] = useState(false);
   const [vendedores, setVendedores] = useState<{ VENDEDOR: string; NOMBRE: string }[]>([]);
   const [vendedorSel, setVendedorSel] = useState('');
   const [buscar, setBuscar] = useState('');
@@ -64,11 +67,9 @@ export default function RecibosTable() {
   buscarRef.current = buscar;
   pageRef.current = page;
 
-  const yearActual = new Date().getFullYear();
-
   const [selectionRange, setSelectionRange] = useState({
-    startDate: new Date(`${yearActual}-05-01`),
-    endDate: new Date(`${yearActual}-09-20`),
+    startDate: firstOfMonth,
+    endDate: today,
     key: 'selection',
   });
 
@@ -190,23 +191,8 @@ export default function RecibosTable() {
 
   function handleFilter() { setPage(1); setApplied(n => n + 1); }
 
-  async function exportXLSX() {
-    try {
-      const params = new URLSearchParams();
-      if (fechaDesde) params.set('fecha_desde', fechaDesde);
-      if (fechaHasta) params.set('fecha_hasta', fechaHasta);
-      if (vendedorSel) params.set('vendedor', vendedorSel);
-      if (buscar) params.set('buscar', buscar);
-      const res = await fetch(`/api/recibos?export=csv&${params.toString()}`);
-      if (!res.ok) throw new Error('Error al exportar');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = 'recibos.xlsx'; a.click();
-      URL.revokeObjectURL(url);
-      addToast('Exportado correctamente', 'success');
-    } catch { addToast('Error al exportar', 'error'); }
-  }
+  // Abre la vista previa; desde ahí se descarga el Excel
+  function exportXLSX() { setShowExport(true); }
 
   function formatDate(d: string | null | undefined): string {
     if (!d) return '-';
@@ -272,8 +258,6 @@ export default function RecibosTable() {
                   direction="vertical"
                   staticRanges={staticRanges}
                   inputRanges={[]}
-                  minDate={new Date(`${yearActual}-05-01`)}
-                  maxDate={new Date(`${yearActual}-09-20`)}
                   moveRangeOnFirstSelection={false}
                   rangeColors={['#2b3b9e']}
                   color="#2b3b9e"
@@ -382,9 +366,7 @@ export default function RecibosTable() {
                           </button>
                         </td>
                         <td className="whitespace-nowrap">
-                          <span className="num text-[15px] font-semibold text-navy">{r.recibo}</span>
-                          {anulado && <span className="badge badge-bad ml-2 align-middle">Anulado</span>}
-                        </td>
+                          <span className="num text-[15px] font-semibold text-navy">{r.recibo}</span>                        </td>
                         <td className="num whitespace-nowrap text-[15px] text-ink-soft!">{r.cod_cliente.replace(/[-\s]+$/g, '')}</td>
                         <td className="max-w-56 truncate" title={r.name_cliente}>{r.name_cliente}</td>
                         <td className="num whitespace-nowrap text-[15px] text-ink-soft!">{formatDate(r.fecha_recibo)}</td>
@@ -410,7 +392,17 @@ export default function RecibosTable() {
                             </dl>
                           </td>
                         </tr>
-                      )) : [])
+                      )) : []),
+                      ...(open && r.comment?.trim() ? [
+                        <tr key={`${r.id}-concepto`} className={anulado ? 'bg-danger-soft/60' : 'bg-mist'}>
+                          <td colSpan={8} className="border-l-4 border-l-cyan px-6! pt-1! pb-4!">
+                            <div className={`rounded-xl border px-4 py-3 ${anulado ? 'border-danger/30 bg-paper' : 'border-line bg-paper'}`}>
+                              <p className={`eyebrow mb-1 ${anulado ? 'text-danger!' : 'text-royal!'}`}>En concepto de:</p>
+                              <p className={`text-[15px] font-semibold leading-snug ${anulado ? 'text-danger' : 'text-ink'}`}>{r.comment.trim()}</p>
+                            </div>
+                          </td>
+                        </tr>
+                      ] : [])
                     ];
                   })
                 )}
@@ -447,6 +439,16 @@ export default function RecibosTable() {
             <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="btn btn-line btn-sm min-h-10">Siguiente</button>
           </div>
         </nav>
+      )}
+
+      {showExport && (
+        <RecibosExportModal
+          fechaDesde={fechaDesde}
+          fechaHasta={fechaHasta}
+          vendedor={vendedorSel}
+          buscar={buscar}
+          onClose={() => setShowExport(false)}
+        />
       )}
 
       {imprimirData && (

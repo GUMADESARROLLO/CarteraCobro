@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import SkeletonTable from './SkeletonTable';
+import SortableTh, { type Orden } from './SortableTh';
 import UserModal from './UserModal';
 import ToastContainer, { addToast } from './Toast';
 
@@ -17,6 +18,24 @@ export default function UsersTable() {
   const [modalUser, setModalUser] = useState<User | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+  const [buscar, setBuscar] = useState('');
+  const [orden, setOrden] = useState<Orden>({ col: 'created_at', dir: 'desc' });
+
+  // La lista es corta y llega completa: búsqueda y orden se resuelven en el navegador, al instante
+  const visibles = useMemo(() => {
+    const q = buscar.trim().toLocaleLowerCase('es');
+    const filtrados = q
+      ? users.filter((u) => [u.name, u.email, u.role].some((v) => v.toLocaleLowerCase('es').includes(q)))
+      : users;
+    const col = orden.col as keyof User;
+    const signo = orden.dir === 'asc' ? 1 : -1;
+    return [...filtrados].sort((a, b) => {
+      const r = col === 'created_at'
+        ? new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        : String(a[col]).localeCompare(String(b[col]), 'es', { sensitivity: 'base' });
+      return (r || a.id - b.id) * signo;
+    });
+  }, [users, buscar, orden]);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -65,7 +84,23 @@ export default function UsersTable() {
     <div>
       <ToastContainer />
 
-      <div className="mb-4 flex justify-end">
+      <div className="card mb-4 flex flex-wrap items-end gap-4 p-4 sm:p-5">
+        <div className="min-w-[240px] flex-1">
+          <label htmlFor="users-buscar" className="field-label">Buscar</label>
+          <div className="relative">
+            <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+            </svg>
+            <input
+              id="users-buscar"
+              type="search"
+              value={buscar}
+              onChange={(e) => setBuscar(e.target.value)}
+              placeholder="Nombre, correo o rol…"
+              className="input pl-10"
+            />
+          </div>
+        </div>
         <button type="button" onClick={openCreate} className="btn btn-primary">
           <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 5v14m7-7H5" />
@@ -79,22 +114,21 @@ export default function UsersTable() {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Nombre</th>
-                <th scope="col">Correo</th>
-                <th scope="col">Rol</th>
-                <th scope="col">Creado</th>
+                {([['Nombre', 'name'], ['Correo', 'email'], ['Rol', 'role'], ['Creado', 'created_at']] as const).map(([h, col]) => (
+                  <SortableTh key={col} label={h} col={col} orden={orden} onOrdenar={setOrden} />
+                ))}
                 <th scope="col" className="text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              {users.length === 0 ? (
+              {visibles.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-sm text-ink-soft">
-                    No hay usuarios registrados
+                    {users.length === 0 ? 'No hay usuarios registrados' : `Ningún usuario coincide con "${buscar.trim()}"`}
                   </td>
                 </tr>
               ) : (
-                users.map((u) => (
+                visibles.map((u) => (
                   <tr key={u.id}>
                     <td className="whitespace-nowrap font-semibold">{u.name}</td>
                     <td className="whitespace-nowrap text-ink-soft">{u.email}</td>

@@ -31,7 +31,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const all = url.searchParams.get('all') === '1';
   const limit = all ? 10000 : 20;
 
-  const conditions: string[] = [];
+  // status 3 = recibo eliminado por el vendedor (SAC: del_recibo_colector); SAC lo excluye de todo
+  // con status != 3, así que no cuenta en la tabla, el reporte ni el Excel. Los anulados (4) sí se muestran.
+  const conditions: string[] = ["status <> '3'"];
   const params: unknown[] = [];
 
   // fecha_recibo es DATE: comparar la columna sin envolverla en DATE() permite usar idx_fecha / idx_ruta_fecha

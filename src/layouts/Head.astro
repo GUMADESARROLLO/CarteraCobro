@@ -13,6 +13,16 @@ interface Props {
   try {
     if (localStorage.getItem('cc:sidebar-collapsed') === 'true') document.documentElement.dataset.sidebarCollapsed = 'true';
   } catch {}
+  // Tema: preferencia guardada o la del sistema, aplicada antes de pintar (sin destello blanco)
+  (function () {
+    var tema = null;
+    try { tema = localStorage.getItem('cc:theme'); } catch {}
+    if (tema !== 'light' && tema !== 'dark') {
+      tema = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.theme = tema;
+    if (tema === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0b1029');
+  })();
 </script>
 <link rel="icon"type="image/svg+xml" href="/favicon.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />

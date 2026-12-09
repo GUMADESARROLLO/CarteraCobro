@@ -130,7 +130,7 @@ export default function Sidebar({ role, userName, currentPath }: SidebarProps) {
 
       {open && (
         <div
-          className="fixed inset-0 z-20 bg-navy/60 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-20 bg-[#1b2766]/60 dark:bg-[#03061a]/70 backdrop-blur-[2px] lg:hidden"
           onClick={() => setOpen(false)}
           aria-hidden="true"
         />
@@ -166,7 +166,7 @@ export default function Sidebar({ role, userName, currentPath }: SidebarProps) {
         {/* Usuario */}
         <div className={`mx-3 mb-2 flex items-center gap-3 rounded-xl px-3 py-2.5 ${centerWhenCollapsed}`}>
           <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white font-display text-sm font-black text-royal"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white font-display text-sm font-black text-[#2b3b9e] dark:bg-[#3d4fc4] dark:text-white"
             title={collapsed ? `${userName} · ${role}` : undefined}
             aria-hidden="true"
           >
@@ -192,7 +192,7 @@ export default function Sidebar({ role, userName, currentPath }: SidebarProps) {
                 title={collapsed ? item.label : undefined}
                 className={`group relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-200 ${centerWhenCollapsed} ${
                   active
-                    ? 'bg-white text-royal shadow-[0_8px_20px_-12px_rgb(0_0_0/0.55)]'
+                    ? 'bg-white text-[#2b3b9e] shadow-[0_8px_20px_-12px_rgb(0_0_0/0.55)] dark:bg-white/10 dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-white/10'
                     : 'text-on-royal-soft hover:bg-white/10 hover:text-white'
                 }`}
               >
@@ -223,7 +223,7 @@ export default function Sidebar({ role, userName, currentPath }: SidebarProps) {
           <form action="/api/auth/logout" method="POST">
             <button
               type="submit"
-              className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-on-royal-soft transition-colors hover:bg-white hover:text-danger ${centerWhenCollapsed}`}
+              className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-on-royal-soft transition-colors hover:bg-white hover:text-[#c42b3a] dark:hover:bg-danger-soft dark:hover:text-danger ${centerWhenCollapsed}`}
               title={collapsed ? 'Cerrar sesión' : undefined}
             >
               <Icon>

@@ -1,6 +1,7 @@
 ---
 import Head from './Head.astro';
 import BrandWaves from '../components/BrandWaves.astro';
+import ThemeToggle from '../components/ThemeToggle';
 import '../styles/global.css';
 
 export interface Props {
@@ -14,6 +15,7 @@ export interface Props {
     <Head title={Astro.props.title} />
   </head>
   <body class="min-h-dvh bg-paper text-ink font-body flex flex-col">
+    <ThemeToggle client:load className="fixed right-4 top-4 z-10" />
     <main class="flex flex-1 items-center justify-center px-4 py-10">
       <div class="w-full max-w-md">
         <div class="mb-8 flex flex-col items-center text-center">
@@ -23,7 +25,15 @@ export interface Props {
             width="640"
             height="183"
             decoding="async"
-            class="h-16 w-auto sm:h-20"
+            class="h-16 w-auto sm:h-20 dark:hidden"
+          />
+          <img
+            src="/logo-20-white.png"
+            alt="Unimark, 20 años. Supliendo salud"
+            width="640"
+            height="176"
+            decoding="async"
+            class="hidden h-16 w-auto sm:h-20 dark:block"
           />
           <h1 class="page-title mt-6 !text-[32px]">CarteraCobro</h1>
           <p class="mt-2 text-[15px] text-ink-soft">Gestión de recibos y solicitudes de crédito</p>

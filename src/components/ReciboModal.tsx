@@ -232,7 +232,7 @@ export default function ReciboModal({ recibo, onClose }: Props) {
       </div>
       {lightbox && (
         <div
-          className="fixed inset-0 z-[60] flex cursor-zoom-out items-center justify-center bg-navy/95 p-4 [animation:fade-only_200ms_ease_both]"
+          className="fixed inset-0 z-[60] flex cursor-zoom-out items-center justify-center bg-[#1b2766]/95 dark:bg-[#03061a]/95 p-4 [animation:fade-only_200ms_ease_both]"
           onClick={() => setLightbox(false)}
           role="dialog"
           aria-modal="true"

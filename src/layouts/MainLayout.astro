@@ -1,6 +1,7 @@
 ---
 import Sidebar from '../components/Sidebar';
 import UserDropdown from '../components/UserDropdown';
+import ThemeToggle from '../components/ThemeToggle';
 import Head from './Head.astro';
 import '../styles/global.css';
 
@@ -32,7 +33,10 @@ const title = Astro.props.title;
             <p class="eyebrow hidden sm:block">Cartera de cobro</p>
             <h1 class="page-title truncate">{title}</h1>
           </div>
-          {user && <UserDropdown client:load name={user.name} role={user.role} />}
+          <div class="flex shrink-0 items-center gap-1">
+            <ThemeToggle client:load />
+            {user && <UserDropdown client:load name={user.name} role={user.role} />}
+          </div>
         </header>
 
         <main class="flex-1 overflow-y-auto p-3 sm:p-4">

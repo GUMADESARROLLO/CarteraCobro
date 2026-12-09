@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { DateRangePicker, createStaticRanges } from 'react-date-range';
 import 'react-date-range/dist/styles.css';
 import 'react-date-range/dist/theme/default.css';
@@ -6,6 +6,9 @@ import { es } from 'date-fns/locale';
 import { addDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import Swal from 'sweetalert2';
 import SkeletonTable from './SkeletonTable';
+import Pagination from './Pagination';
+import SortableTh, { type Orden } from './SortableTh';
+import { usePaginaCache, HttpError } from '../lib/usePaginaCache';
 import ToastContainer, { addToast } from './Toast';
 import SolicitudModal from './SolicitudModal';
 
@@ -58,11 +61,15 @@ export default function SolicitudesTable() {
 
   const [data, setData] = useState<Solicitud[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [orden, setOrden] = useState<Orden>({ col: 'fecha', dir: 'desc' });
+  const ordenRef = useRef(orden);
+  ordenRef.current = orden;
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [, setTotal] = useState(0);
+  const [total, setTotal] = useState(0);
   const [estado, setEstado] = useState('');
-  const [ruta, setRuta] = useState('');
+  const [buscar, setBuscar] = useState('');
   const [fechaDesde, setFechaDesde] = useState(fmt(firstOfMonth));
   const [fechaHasta, setFechaHasta] = useState(fmt(today));
   const [showPicker, setShowPicker] = useState(false);
@@ -73,12 +80,12 @@ export default function SolicitudesTable() {
   const pickerRef = useRef<HTMLDivElement>(null);
 
   const estadoRef = useRef(estado);
-  const rutaRef = useRef(ruta);
+  const buscarRef = useRef(buscar);
   const fechaDesdeRef = useRef(fechaDesde);
   const fechaHastaRef = useRef(fechaHasta);
   const vendedorRef = useRef(vendedorSel);
   estadoRef.current = estado;
-  rutaRef.current = ruta;
+  buscarRef.current = buscar;
   fechaDesdeRef.current = fechaDesde;
   fechaHastaRef.current = fechaHasta;
   vendedorRef.current = vendedorSel;
@@ -118,49 +125,74 @@ export default function SolicitudesTable() {
   const pageRef = useRef(page);
   pageRef.current = page;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const p = pageRef.current;
-      const e = estadoRef.current;
-      const r = rutaRef.current;
-      const fd = fechaDesdeRef.current;
-      const fh = fechaHastaRef.current;
-      const v = vendedorRef.current;
+  const cache = usePaginaCache<SolicitudResponse>();
+  const reqRef = useRef(0);
+  const appliedPrevRef = useRef(applied);
 
-      const params = new URLSearchParams();
-      params.set('page', String(p));
-      if (e) params.set('estado', e);
-      if (r) params.set('ruta', r);
-      if (fd) params.set('fecha_desde', fd);
-      if (fh) params.set('fecha_hasta', fh);
-      if (v) params.set('vendedor', v);
+  // Filtros vigentes desde el último "Filtrar": cambiar de página no debe tomar lo que está escrito sin aplicar
+  const leerFiltros = () => ({ estado: estadoRef.current, buscar: buscarRef.current, fechaDesde: fechaDesdeRef.current, fechaHasta: fechaHastaRef.current, vendedor: vendedorRef.current });
+  const filtrosRef = useRef(leerFiltros());
 
-      const res = await fetch(`/api/solicitudes?${params.toString()}`);
-      if (!res.ok) {
-        if (res.status === 403) {
-          addToast('No tiene permisos para ver solicitudes', 'error');
-          return;
-        }
-        throw new Error('Error al cargar datos');
-      }
+  function urlPagina(p: number) {
+    const f = filtrosRef.current;
+    const params = new URLSearchParams();
+    params.set('page', String(p));
+    params.set('orden', ordenRef.current.col);
+    params.set('dir', ordenRef.current.dir);
+    if (f.estado) params.set('estado', f.estado);
+    if (f.buscar) params.set('buscar', f.buscar);
+    if (f.fechaDesde) params.set('fecha_desde', f.fechaDesde);
+    if (f.fechaHasta) params.set('fecha_hasta', f.fechaHasta);
+    if (f.vendedor) params.set('vendedor', f.vendedor);
+    return `/api/solicitudes?${params.toString()}`;
+  }
 
-      const json: SolicitudResponse = await res.json();
-      setData(json.data);
-      setPage(json.page);
-      setTotalPages(json.totalPages);
-      setTotal(json.total);
-    } catch {
-      addToast('Error al cargar solicitudes', 'error');
-    } finally {
+  function aplicar(json: SolicitudResponse) {
+    setData(json.data);
+    setTotalPages(json.totalPages);
+    setTotal(json.total);
+    setLoaded(true);
+  }
+
+  // Como DataTables en modo servidor: la tabla se queda en pantalla mientras llega la página,
+  // y la anterior/siguiente se precargan para que el cambio sea instantáneo.
+  const fetchData = useCallback(async (silencioso = false) => {
+    // "Filtrar", aprobar o rechazar invalidan las páginas guardadas
+    if (appliedPrevRef.current !== applied) { cache.limpiar(); filtrosRef.current = leerFiltros(); appliedPrevRef.current = applied; }
+    const p = pageRef.current;
+    const url = urlPagina(p);
+    const id = ++reqRef.current;
+
+    const guardado = cache.leer(url);
+    if (guardado) {
+      aplicar(guardado);
       setLoading(false);
+    } else {
+      if (!silencioso) setLoading(true);
+      try {
+        const json = await cache.obtener(url);
+        if (id !== reqRef.current) return;
+        aplicar(json);
+      } catch (err) {
+        if (id !== reqRef.current) return;
+        if (err instanceof HttpError && err.status === 403) addToast('No tiene permisos para ver solicitudes', 'error');
+        else addToast('Error al cargar solicitudes', 'error');
+        return;
+      } finally {
+        if (id === reqRef.current) setLoading(false);
+      }
     }
-  }, [applied]);
+
+    const tp = cache.leer(url)?.totalPages ?? 0;
+    for (const n of [p + 1, p - 1]) if (n >= 1 && n <= tp) cache.precargar(urlPagina(n));
+  }, [applied, page, orden]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+  const fetchRef = useRef(fetchData);
+  fetchRef.current = fetchData;
 
+  // Si hay solicitudes nuevas, se descarta la caché y se recarga la página actual sin atenuar la tabla
   const lastSigRef = useRef('');
-
   useEffect(() => {
     const id = setInterval(async () => {
       try {
@@ -169,28 +201,11 @@ export default function SolicitudesTable() {
         const { maxId, total } = await check.json();
         const sig = `${maxId}-${total}`;
         if (sig === lastSigRef.current) return;
+        const primera = lastSigRef.current === '';
         lastSigRef.current = sig;
-
-        const p = pageRef.current;
-        const e = estadoRef.current;
-        const r = rutaRef.current;
-        const fd = fechaDesdeRef.current;
-        const fh = fechaHastaRef.current;
-
-        const params = new URLSearchParams();
-        params.set('page', String(p));
-        if (e) params.set('estado', e);
-        if (r) params.set('ruta', r);
-        if (fd) params.set('fecha_desde', fd);
-        if (fh) params.set('fecha_hasta', fh);
-
-        const res = await fetch(`/api/solicitudes?${params.toString()}`);
-        if (!res.ok) return;
-        const json: SolicitudResponse = await res.json();
-        setData(json.data);
-        setPage(json.page);
-        setTotalPages(json.totalPages);
-        setTotal(json.total);
+        if (primera) return;
+        cache.limpiar();
+        fetchRef.current(true);
       } catch { /* ignore */ }
     }, 30000);
     return () => clearInterval(id);
@@ -236,11 +251,22 @@ export default function SolicitudesTable() {
     setApplied(n => n + 1);
   }
 
+  // Cambiar de página vuelve a consultar (fetchData depende de page); la tabla no se desmonta
+  // Ordenar aplica de inmediato sobre todos los registros y vuelve a la primera página
+  function ordenar(o: Orden) {
+    setOrden(o);
+    setPage(1);
+  }
+
+  function irAPagina(p: number) {
+    setPage(p);
+  }
+
   async function exportCSV() {
     try {
       const params = new URLSearchParams();
       if (estado) params.set('estado', estado);
-      if (ruta) params.set('ruta', ruta);
+      if (buscar) params.set('buscar', buscar);
       if (fechaDesde) params.set('fecha_desde', fechaDesde);
       if (fechaHasta) params.set('fecha_hasta', fechaHasta);
       if (vendedorSel) params.set('vendedor', vendedorSel);
@@ -270,7 +296,7 @@ export default function SolicitudesTable() {
       showCancelButton: true,
       confirmButtonText: nuevoEstado === 'Aprobado' ? 'Sí, aprobar' : 'Sí, rechazar',
       cancelButtonText: 'Cancelar',
-      confirmButtonColor: nuevoEstado === 'Aprobado' ? '#2b3b9e' : '#c42b3a',
+      confirmButtonColor: nuevoEstado === 'Aprobado' ? 'var(--band-bg)' : 'var(--btn-danger-bg)',
       cancelButtonColor: '#4a5878',
       showLoaderOnConfirm: true,
       allowOutsideClick: false,
@@ -322,16 +348,21 @@ export default function SolicitudesTable() {
 
       <div className="card mb-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-[200px] max-w-md flex-1">
+          <div className="min-w-[240px] flex-1">
             <label htmlFor="sol-buscar" className="field-label">Buscar</label>
-            <input
-              id="sol-buscar"
-              type="text"
-              value={ruta}
-              onChange={(e) => { setRuta(e.target.value); }}
-              placeholder="Ruta…"
-              className="input"
-            />
+            <div className="relative">
+              <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+              </svg>
+              <input
+                id="sol-buscar"
+                type="search"
+                value={buscar}
+                onChange={(e) => setBuscar(e.target.value)}
+                placeholder="Código de solicitud o cliente…"
+                className="input pl-10"
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
@@ -365,8 +396,8 @@ export default function SolicitudesTable() {
                     staticRanges={staticRanges}
                     inputRanges={[]}
                     moveRangeOnFirstSelection={false}
-                    rangeColors={['#2b3b9e']}
-                    color="#2b3b9e"
+                    rangeColors={['var(--picker-range)']}
+                    color="var(--picker-range)"
                   />
                 </div>
               )}
@@ -418,50 +449,35 @@ export default function SolicitudesTable() {
         </div>
       </div>
 
-      {useMemo(() => {
-        const counts = { Pendiente: 0, Aprobado: 0, Rechazado: 0 };
-        data.forEach((s) => { if (s.estado in counts) counts[s.estado as keyof typeof counts]++; });
-        return (
-          <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-            {[
-              { label: 'Total', value: data.length, accent: 'bg-royal', text: 'text-royal' },
-              { label: 'Pendientes', value: counts.Pendiente, accent: 'bg-warning', text: 'text-warning' },
-              { label: 'Aprobados', value: counts.Aprobado, accent: 'bg-success', text: 'text-success' },
-              { label: 'Rechazados', value: counts.Rechazado, accent: 'bg-danger', text: 'text-danger' },
-            ].map(({ label, value, accent, text }) => (
-              <div key={label} className="card relative overflow-hidden px-5 py-4">
-                <span className={`absolute inset-y-0 left-0 w-1 ${accent}`} aria-hidden="true" />
-                <p className="eyebrow">{label}</p>
-                <p className={`num mt-1 text-3xl font-bold leading-none ${text}`}>{value}</p>
-              </div>
-            ))}
-          </div>
-        );
-      }, [data])}
-
-      {loading ? (
-        <SkeletonTable columns={11} rows={10} />
+      {!loaded ? (
+        <SkeletonTable columns={10} rows={10} />
       ) : (
-        <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="card relative overflow-hidden" aria-busy={loading}>
+          {loading && (
+            <div className="pointer-events-none absolute inset-x-0 top-12 z-10 flex justify-center" role="status">
+              <span className="popover inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2 text-sm font-semibold text-ink shadow-[0_12px_28px_-16px_rgb(9_16_56/0.5)]">
+                <span className="spinner h-4! w-4! border-2!" aria-hidden="true" /> Procesando…
+              </span>
+            </div>
+          )}
+          <div className={`overflow-x-auto transition-opacity duration-150 ${loading ? 'opacity-50' : ''}`}>
             <table className="data-table">
               <thead>
                 <tr>
-                  {[
-                    ['Código', false], ['Ruta', false], ['Cliente', false], ['Cód. cliente', false],
-                    ['Monto', true], ['Fecha', false], ['Estado', false], ['Motivo', false],
-                    ['Saldo actual', true], ['Límite actual', true], ['Disponible actual', true], ['Acciones', false],
-                  ].map(([h, right]) => (
-                    <th key={h as string} scope="col" className={right ? 'text-right!' : undefined}>
-                      {h}
-                    </th>
+                  {([
+                    ['Código', 'codigo', false], ['Ruta', 'ruta', false], ['Cliente', 'cliente', false], ['Cód. cliente', 'cod_cliente', false],
+                    ['Monto', 'monto', true], ['Fecha', 'fecha', false], ['Estado', 'estado', false],
+                    ['Saldo actual', 'saldo_actual', true], ['Límite actual', 'limite_actual', true], ['Disponible actual', 'disponible_actual', true],
+                  ] as const).map(([h, col, right]) => (
+                    <SortableTh key={col} label={h} col={col} orden={orden} onOrdenar={ordenar} align={right ? 'right' : 'left'} />
                   ))}
+                  <th scope="col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {data.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="py-12! text-center text-sm text-ink-soft!">
+                    <td colSpan={11} className="py-12! text-center text-sm text-ink-soft!">
                       Sin resultados para los filtros seleccionados.
                     </td>
                   </tr>
@@ -479,7 +495,6 @@ export default function SolicitudesTable() {
                           {s.estado}
                         </span>
                       </td>
-                      <td className="max-w-32 truncate text-ink-soft!" title={s.motivo ?? ''}>{s.motivo ?? '—'}</td>
                       <td className="num whitespace-nowrap text-right">{formatMoney(s.saldo_actual)}</td>
                       <td className="num whitespace-nowrap text-right">{formatMoney(s.limite_actual)}</td>
                       <td className="num whitespace-nowrap text-right">{formatMoney(s.disponible_actual)}</td>
@@ -502,50 +517,7 @@ export default function SolicitudesTable() {
         </div>
       )}
 
-      {totalPages > 1 && (
-        <nav className="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Paginación">
-          <span className="text-sm text-ink-soft">
-            Página <span className="num font-semibold text-ink">{page}</span> de <span className="num font-semibold text-ink">{totalPages}</span>
-          </span>
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="btn btn-line btn-sm min-h-10!"
-            >
-              Anterior
-            </button>
-            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-              let p: number;
-              if (totalPages <= 5) { p = i + 1; }
-              else if (page <= 3) { p = i + 1; }
-              else if (page >= totalPages - 2) { p = totalPages - 4 + i; }
-              else { p = page - 2 + i; }
-              return (
-                <button
-                  type="button"
-                  key={p}
-                  onClick={() => setPage(p)}
-                  aria-label={`Página ${p}`}
-                  aria-current={p === page ? 'page' : undefined}
-                  className={`btn btn-sm num min-h-10! min-w-10 text-[15px]! ${p === page ? 'btn-royal' : 'btn-line'}`}
-                >
-                  {p}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="btn btn-line btn-sm min-h-10!"
-            >
-              Siguiente
-            </button>
-          </div>
-        </nav>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} onChange={irAPagina} />
 
       {revisarSolicitud && (
         <SolicitudModal

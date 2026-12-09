@@ -5,6 +5,9 @@ import 'react-date-range/dist/theme/default.css';
 import { es } from 'date-fns/locale';
 import { addDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import SkeletonTable from './SkeletonTable';
+import Pagination from './Pagination';
+import SortableTh, { type Orden } from './SortableTh';
+import { usePaginaCache } from '../lib/usePaginaCache';
 import ToastContainer, { addToast } from './Toast';
 import ReciboModal from './ReciboModal';
 import ReciboPrintModal from './ReciboPrintModal';
@@ -40,9 +43,13 @@ export default function RecibosTable() {
 
   const [data, setData] = useState<Recibo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [orden, setOrden] = useState<Orden>({ col: 'recibo', dir: 'desc' });
+  const ordenRef = useRef(orden);
+  ordenRef.current = orden;
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [, setTotal] = useState(0);
+  const [total, setTotal] = useState(0);
   const [fechaDesde, setFechaDesde] = useState(fmt(firstOfMonth));
   const [fechaHasta, setFechaHasta] = useState(fmt(today));
   const [showPicker, setShowPicker] = useState(false);
@@ -50,6 +57,7 @@ export default function RecibosTable() {
   const [revisarRecibo, setRevisarRecibo] = useState<Recibo | null>(null);
   const [imprimirData, setImprimirData] = useState<Recibo[] | null>(null);
   const [showExport, setShowExport] = useState(false);
+  const [preparandoImpresion, setPreparandoImpresion] = useState(false);
   const [vendedores, setVendedores] = useState<{ VENDEDOR: string; NOMBRE: string }[]>([]);
   const [vendedorSel, setVendedorSel] = useState('');
   const [buscar, setBuscar] = useState('');
@@ -99,39 +107,74 @@ export default function RecibosTable() {
     },
   ]), []);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const fd = fechaDesdeRef.current;
-      const fh = fechaHastaRef.current;
-      const v = vendedorRef.current;
-      const b = buscarRef.current;
-      const p = pageRef.current;
+  const cache = usePaginaCache<ReciboResponse>();
+  const reqRef = useRef(0);
+  const appliedPrevRef = useRef(applied);
 
-      const params = new URLSearchParams();
-      params.set('page', String(p));
-      if (fd) params.set('fecha_desde', fd);
-      if (fh) params.set('fecha_hasta', fh);
-      if (v) params.set('vendedor', v);
-      if (b) params.set('buscar', b);
+  // Filtros vigentes desde el último "Filtrar": cambiar de página no debe tomar lo que está escrito sin aplicar
+  const leerFiltros = () => ({ fechaDesde: fechaDesdeRef.current, fechaHasta: fechaHastaRef.current, vendedor: vendedorRef.current, buscar: buscarRef.current });
+  const filtrosRef = useRef(leerFiltros());
 
-      const res = await fetch(`/api/recibos?${params.toString()}`);
-      if (!res.ok) throw new Error('Error al cargar datos');
-      const json: ReciboResponse = await res.json();
-      setData(json.data);
-      setPage(json.page);
-      setTotalPages(json.totalPages);
-      setTotal(json.total);
-    } catch { addToast('Error al cargar recibos', 'error'); }
-    finally { setLoading(false); }
-  }, [applied]);
+  function urlPagina(p: number) {
+    const f = filtrosRef.current;
+    const params = new URLSearchParams();
+    params.set('page', String(p));
+    params.set('orden', ordenRef.current.col);
+    params.set('dir', ordenRef.current.dir);
+    if (f.fechaDesde) params.set('fecha_desde', f.fechaDesde);
+    if (f.fechaHasta) params.set('fecha_hasta', f.fechaHasta);
+    if (f.vendedor) params.set('vendedor', f.vendedor);
+    if (f.buscar) params.set('buscar', f.buscar);
+    return `/api/recibos?${params.toString()}`;
+  }
+
+  function aplicar(json: ReciboResponse) {
+    setData(json.data);
+    setTotalPages(json.totalPages);
+    setTotal(json.total);
+    setLoaded(true);
+  }
+
+  // Como DataTables en modo servidor: la tabla se queda en pantalla mientras llega la página,
+  // y la anterior/siguiente se precargan para que el cambio sea instantáneo.
+  const fetchData = useCallback(async (silencioso = false) => {
+    // "Filtrar" (o un cambio de datos) invalida las páginas guardadas
+    if (appliedPrevRef.current !== applied) { cache.limpiar(); filtrosRef.current = leerFiltros(); appliedPrevRef.current = applied; }
+    const p = pageRef.current;
+    const url = urlPagina(p);
+    const id = ++reqRef.current;
+
+    const guardado = cache.leer(url);
+    if (guardado) {
+      aplicar(guardado);
+      setLoading(false);
+    } else {
+      if (!silencioso) setLoading(true);
+      try {
+        const json = await cache.obtener(url);
+        if (id !== reqRef.current) return;
+        aplicar(json);
+      } catch {
+        if (id === reqRef.current) addToast('Error al cargar recibos', 'error');
+        return;
+      } finally {
+        if (id === reqRef.current) setLoading(false);
+      }
+    }
+
+    const tp = cache.leer(url)?.totalPages ?? 0;
+    for (const n of [p + 1, p - 1]) if (n >= 1 && n <= tp) cache.precargar(urlPagina(n));
+  }, [applied, page, orden]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+  const fetchRef = useRef(fetchData);
+  fetchRef.current = fetchData;
 
   useEffect(() => {
     fetch('/api/vendedores').then(r => r.ok ? r.json() : { vendedores: [] }).then(j => setVendedores(j.vendedores ?? [])).catch(() => {});
   }, []);
 
+  // Si hay recibos nuevos, se descarta la caché y se recarga la página actual sin atenuar la tabla
   const lastSigRef = useRef('');
   useEffect(() => {
     const id = setInterval(async () => {
@@ -141,25 +184,11 @@ export default function RecibosTable() {
         const { maxId, total } = await check.json();
         const sig = `${maxId}-${total}`;
         if (sig === lastSigRef.current) return;
+        const primera = lastSigRef.current === '';
         lastSigRef.current = sig;
-        const fd = fechaDesdeRef.current;
-        const fh = fechaHastaRef.current;
-        const v = vendedorRef.current;
-        const b = buscarRef.current;
-        const p = pageRef.current;
-        const params = new URLSearchParams();
-        params.set('page', String(p));
-        if (fd) params.set('fecha_desde', fd);
-        if (fh) params.set('fecha_hasta', fh);
-        if (v) params.set('vendedor', v);
-        if (b) params.set('buscar', b);
-        const res = await fetch(`/api/recibos?${params.toString()}`);
-        if (!res.ok) return;
-        const json: ReciboResponse = await res.json();
-        setData(json.data);
-        setPage(json.page);
-        setTotalPages(json.totalPages);
-        setTotal(json.total);
+        if (primera) return;
+        cache.limpiar();
+        fetchRef.current(true);
       } catch { /* ignore */ }
     }, 30000);
     return () => clearInterval(id);
@@ -191,6 +220,41 @@ export default function RecibosTable() {
 
   function handleFilter() { setPage(1); setApplied(n => n + 1); }
 
+  // Cambiar de página vuelve a consultar (fetchData depende de page); la tabla no se desmonta
+  // Ordenar aplica de inmediato sobre todos los registros y vuelve a la primera página
+  function ordenar(o: Orden) {
+    setOrden(o);
+    setPage(1);
+  }
+
+  function irAPagina(p: number) {
+    setPage(p);
+  }
+
+  // El reporte (vista y PDF) incluye todos los recibos del filtro aplicado, no solo la página visible
+  async function imprimir() {
+    setPreparandoImpresion(true);
+    try {
+      const f = filtrosRef.current;
+      const params = new URLSearchParams({ all: '1' });
+      if (f.fechaDesde) params.set('fecha_desde', f.fechaDesde);
+      if (f.fechaHasta) params.set('fecha_hasta', f.fechaHasta);
+      if (f.vendedor) params.set('vendedor', f.vendedor);
+      if (f.buscar) params.set('buscar', f.buscar);
+      const res = await fetch(`/api/recibos?${params.toString()}`);
+      if (!res.ok) throw new Error('Error al cargar recibos');
+      const json: { data: Recibo[]; truncado?: boolean; limite?: number } = await res.json();
+      if (json.truncado) {
+        addToast(`El reporte incluye solo los primeros ${(json.limite ?? 10000).toLocaleString('es-NI')} recibos. Acota el rango de fechas para verlos todos.`, 'error');
+      }
+      setImprimirData(json.data);
+    } catch {
+      addToast('No se pudo preparar el reporte', 'error');
+    } finally {
+      setPreparandoImpresion(false);
+    }
+  }
+
   // Abre la vista previa; desde ahí se descarga el Excel
   function exportXLSX() { setShowExport(true); }
 
@@ -216,7 +280,7 @@ export default function RecibosTable() {
       <ToastContainer />
 
       <div className="card flex flex-wrap items-end justify-between gap-4 p-4 sm:p-5">
-        <div className="min-w-[200px] max-w-md flex-1">
+        <div className="min-w-[240px] flex-1">
           <label htmlFor="recibos-buscar" className="field-label">Buscar</label>
           <div className="relative">
             <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -259,8 +323,8 @@ export default function RecibosTable() {
                   staticRanges={staticRanges}
                   inputRanges={[]}
                   moveRangeOnFirstSelection={false}
-                  rangeColors={['#2b3b9e']}
-                  color="#2b3b9e"
+                  rangeColors={['var(--picker-range)']}
+                  color="var(--picker-range)"
                 />
               </div>
             )}
@@ -282,11 +346,13 @@ export default function RecibosTable() {
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M4 5h16l-6 8v6l-4-2v-4L4 5z" strokeLinejoin="round" /></svg>
             Filtrar
           </button>
-          <button type="button" onClick={() => setImprimirData(data)} className="btn btn-line">
+          <button type="button" onClick={imprimir} disabled={preparandoImpresion} aria-busy={preparandoImpresion} className="btn btn-line">
+            {preparandoImpresion ? <span className="spinner h-4! w-4! border-2!" aria-hidden="true" /> : (
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M6 14h12v8H6v-8z" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
+            )}
             Imprimir
           </button>
           <button type="button" onClick={exportXLSX} className="btn btn-line">
@@ -296,19 +362,29 @@ export default function RecibosTable() {
         </div>
       </div>
 
-      {loading ? (
+      {!loaded ? (
         <SkeletonTable columns={7} rows={10} />
       ) : (
-        <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="card relative overflow-hidden" aria-busy={loading}>
+          {loading && (
+            <div className="pointer-events-none absolute inset-x-0 top-12 z-10 flex justify-center" role="status">
+              <span className="popover inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2 text-sm font-semibold text-ink shadow-[0_12px_28px_-16px_rgb(9_16_56/0.5)]">
+                <span className="spinner h-4! w-4! border-2!" aria-hidden="true" /> Procesando…
+              </span>
+            </div>
+          )}
+          <div className={`overflow-x-auto transition-opacity duration-150 ${loading ? 'opacity-50' : ''}`}>
             <table className="data-table">
               <thead>
                 <tr>
-                  {['Detalles', 'Núm. recibo', 'Cliente', 'Nombre', 'Fecha', 'Vendedor', 'Total', 'Acciones'].map((h) => (
-                    <th key={h} scope="col" className={h === 'Total' ? 'text-right!' : undefined}>
-                      {h === 'Detalles' ? <span className="sr-only">{h}</span> : h}
-                    </th>
+                  <th scope="col"><span className="sr-only">Detalles</span></th>
+                  {([
+                    ['Núm. recibo', 'recibo'], ['Cliente', 'cliente'], ['Nombre', 'nombre'],
+                    ['Fecha', 'fecha'], ['Vendedor', 'vendedor'], ['Total', 'total'],
+                  ] as const).map(([h, col]) => (
+                    <SortableTh key={col} label={h} col={col} orden={orden} onOrdenar={ordenar} align={col === 'total' ? 'right' : 'left'} />
                   ))}
+                  <th scope="col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -373,9 +449,8 @@ export default function RecibosTable() {
                         <td className="whitespace-nowrap"><span className="badge badge-royal">{r.ruta}</span></td>
                         <td className="num whitespace-nowrap text-right text-base font-semibold text-navy!">{r.order_total || '0.00'}</td>
                         <td className="whitespace-nowrap py-1.5!">
-                          <button type="button" onClick={() => setRevisarRecibo(r)} className="btn btn-royal btn-sm min-h-10" title="Ver recibo y fotos" aria-label={`Ver recibo ${r.recibo} y fotos`}>
-                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="13" r="4" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                            Fotos
+                          <button type="button" onClick={() => setRevisarRecibo(r)} className="btn btn-royal btn-icon" title="Ver recibo y adjuntos" aria-label={`Ver recibo ${r.recibo} y adjuntos`}>
+                            <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" strokeLinecap="round" strokeLinejoin="round"/></svg>
                           </button>
                         </td>
                       </tr>,
@@ -393,16 +468,6 @@ export default function RecibosTable() {
                           </td>
                         </tr>
                       )) : []),
-                      ...(open && r.comment?.trim() ? [
-                        <tr key={`${r.id}-concepto`} className={anulado ? 'bg-danger-soft/60' : 'bg-mist'}>
-                          <td colSpan={8} className="border-l-4 border-l-cyan px-6! pt-1! pb-4!">
-                            <div className={`rounded-xl border px-4 py-3 ${anulado ? 'border-danger/30 bg-paper' : 'border-line bg-paper'}`}>
-                              <p className={`eyebrow mb-1 ${anulado ? 'text-danger!' : 'text-royal!'}`}>En concepto de:</p>
-                              <p className={`text-[15px] font-semibold leading-snug ${anulado ? 'text-danger' : 'text-ink'}`}>{r.comment.trim()}</p>
-                            </div>
-                          </td>
-                        </tr>
-                      ] : [])
                     ];
                   })
                 )}
@@ -412,34 +477,7 @@ export default function RecibosTable() {
         </div>
       )}
 
-      {totalPages > 1 && (
-        <nav className="flex flex-wrap items-center justify-between gap-3" aria-label="Paginación">
-          <span className="text-sm text-ink-soft">
-            Página <span className="num font-semibold text-ink">{page}</span> de <span className="num font-semibold text-ink">{totalPages}</span>
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className="btn btn-line btn-sm min-h-10">Anterior</button>
-            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-              let p: number;
-              if (totalPages <= 5) p = i + 1;
-              else if (page <= 3) p = i + 1;
-              else if (page >= totalPages - 2) p = totalPages - 4 + i;
-              else p = page - 2 + i;
-              return (
-                <button
-                  type="button"
-                  key={p}
-                  onClick={() => setPage(p)}
-                  aria-current={p === page ? 'page' : undefined}
-                  aria-label={`Página ${p}`}
-                  className={`btn btn-sm num min-h-10 min-w-10 text-[15px] ${p === page ? 'btn-royal' : 'btn-line'}`}
-                >{p}</button>
-              );
-            })}
-            <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="btn btn-line btn-sm min-h-10">Siguiente</button>
-          </div>
-        </nav>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} onChange={irAPagina} />
 
       {showExport && (
         <RecibosExportModal
@@ -454,8 +492,8 @@ export default function RecibosTable() {
       {imprimirData && (
         <ReciboPrintModal
           recibos={imprimirData}
-          rutaFiltro={vendedorSel}
-          vendedorFiltro={vendedores.find(v => v.VENDEDOR === vendedorSel)?.NOMBRE || vendedorSel}
+          rutaFiltro={filtrosRef.current.vendedor}
+          vendedorFiltro={vendedores.find(v => v.VENDEDOR === filtrosRef.current.vendedor)?.NOMBRE || filtrosRef.current.vendedor}
           onClose={() => setImprimirData(null)}
         />
       )}

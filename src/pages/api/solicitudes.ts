@@ -38,6 +38,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const fechaDesde = url.searchParams.get('fecha_desde') || '';
   const fechaHasta = url.searchParams.get('fecha_hasta') || '';
   const vendedor = url.searchParams.get('vendedor') || '';
+  const buscar = url.searchParams.get('buscar')?.trim() || '';
   const exportCsv = url.searchParams.get('export') === 'csv';
   const limit = exportCsv ? 10000 : 20;
 
@@ -52,6 +53,12 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (ruta) {
     conditions.push('ruta LIKE ?');
     params.push(`%${ruta}%`);
+  }
+
+  // Mismo buscador que Recibos: código de la solicitud o cliente (nombre o código)
+  if (buscar) {
+    conditions.push('(codigo LIKE ? OR cliente LIKE ? OR cod_cliente LIKE ?)');
+    params.push(`%${buscar}%`, `%${buscar}%`, `%${buscar}%`);
   }
 
   // fecha es DATETIME: rango semiabierto sobre la columna (sin DATE()) para que use idx_fecha / idx_*_fecha
@@ -76,7 +83,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const rows = await query<SolicitudRow[]>(
       `SELECT id, codigo, ruta, cliente, cod_cliente, monto, fecha, estado, motivo, resolucion,
               saldo_actual, limite_actual, disponible_actual
-       FROM solicitudes ${where} ORDER BY fecha DESC LIMIT ?`,
+       FROM solicitudes ${where} ORDER BY fecha DESC, id DESC LIMIT ?`,
       [...params, limit]
     );
 
@@ -109,6 +116,15 @@ export const GET: APIRoute = async ({ request, locals }) => {
     });
   }
 
+  // Orden por columna (lista cerrada: nunca se concatena texto del usuario en el SQL)
+  const ORDEN_COLUMNAS: Record<string, string> = {
+    codigo: 'codigo', ruta: 'ruta', cliente: 'cliente', cod_cliente: 'cod_cliente',
+    monto: 'monto', fecha: 'fecha', estado: 'estado', motivo: 'motivo',
+    saldo_actual: 'saldo_actual', limite_actual: 'limite_actual', disponible_actual: 'disponible_actual',
+  };
+  const ordenCol = ORDEN_COLUMNAS[url.searchParams.get('orden') ?? ''] ?? 'fecha';
+  const ordenDir = url.searchParams.get('dir') === 'asc' ? 'ASC' : 'DESC';
+
   const countRows = await query<RowDataPacket[]>(
     `SELECT COUNT(*) as total FROM solicitudes ${where}`,
     params
@@ -121,7 +137,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const rows = await query<SolicitudRow[]>(
     `SELECT id, codigo, ruta, cliente, cod_cliente, monto, fecha, estado, motivo, resolucion,
             saldo_actual, limite_actual, disponible_actual
-     FROM solicitudes ${where} ORDER BY fecha DESC LIMIT ? OFFSET ?`,
+     FROM solicitudes ${where} ORDER BY ${ordenCol} ${ordenDir}, id ${ordenDir} LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
 

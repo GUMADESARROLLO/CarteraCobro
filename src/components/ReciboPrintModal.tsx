@@ -27,6 +27,9 @@ function formatCurrency(value: number) {
 }
 
 function formatDate(dateStr: string) {
+  // 'YYYY-MM-DD' (all=1) se formatea tal cual: new Date() lo tomaría como UTC y restaría un día en Nicaragua
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (ymd) return `${ymd[3]}/${ymd[2]}/${ymd[1]}`;
   const dt = new Date(dateStr);
   if (isNaN(dt.getTime())) return dateStr;
   return dt.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -301,6 +304,7 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
               <div><dt className="eyebrow mb-0.5 text-[10px]!">Ruta</dt><dd className="font-semibold text-ink">{rutaFiltro || '—'}</dd></div>
               <div><dt className="eyebrow mb-0.5 text-[10px]!">Vendedor</dt><dd className="font-semibold text-ink">{vendedorFiltro || '—'}</dd></div>
               <div><dt className="eyebrow mb-0.5 text-[10px]!">Fecha</dt><dd className="num text-[15px] font-semibold text-ink">{new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</dd></div>
+              <div><dt className="eyebrow mb-0.5 text-[10px]!">Recibos</dt><dd className="num text-[15px] font-semibold text-ink">{recibos.length.toLocaleString('es-NI')}</dd></div>
             </dl>
             <div className="text-right">
               <p className="eyebrow mb-0.5 text-[10px]!">Gran total recibido C$</p>
@@ -318,7 +322,7 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
                 return (
                   <div key={r.id} className={`overflow-hidden rounded-2xl border ${anulado ? 'border-danger/30 bg-danger-soft' : 'border-line bg-paper'}`}>
                     <div className={`border-b px-4 py-3 ${anulado ? 'border-danger/20' : 'border-line bg-mist'}`}>
-                      <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
+                      <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-[auto_auto_auto_minmax(0,1fr)_auto]">
                         <div><dt className="eyebrow mb-0.5 text-[10px]!">Fecha</dt><dd className="num text-[15px] font-semibold text-ink">{formatDate(r.fecha_recibo)}</dd></div>
                         <div>
                           <dt className="eyebrow mb-0.5 text-[10px]!">Núm. recibo</dt>
@@ -326,15 +330,9 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
                             <span className="num text-[15px] font-bold text-navy">{r.recibo}</span>                          </dd>
                         </div>
                         <div><dt className="eyebrow mb-0.5 text-[10px]!">Código</dt><dd className="num text-[15px] font-semibold text-ink">{r.cod_cliente.replace(/[-\s]+$/g, '')}</dd></div>
-                        <div><dt className="eyebrow mb-0.5 text-[10px]!">Cliente</dt><dd className="break-words font-semibold text-ink" title={r.name_cliente}>{r.name_cliente}</dd></div>
-                        <div><dt className="eyebrow mb-0.5 text-[10px]!">Total C$</dt><dd className="num text-[17px] font-bold text-navy">{r.order_total || '0.00'}</dd></div>
+                        <div className="col-span-2 sm:col-span-1"><dt className="eyebrow mb-0.5 text-[10px]!">Nombre del cliente</dt><dd className="break-words font-semibold leading-snug text-ink" title={r.name_cliente}>{r.name_cliente}</dd></div>
+                        <div className="sm:text-right"><dt className="eyebrow mb-0.5 text-[10px]!">Total C$</dt><dd className="num whitespace-nowrap text-[17px] font-bold text-navy">{r.order_total || '0.00'}</dd></div>
                       </dl>
-                      {r.comment?.trim() && (
-                        <p className="mt-3 text-sm text-ink">
-                          <span className="eyebrow mr-2 text-[10px]!">En concepto de:</span>
-                          <span className="font-semibold">{r.comment.trim()}</span>
-                        </p>
-                      )}
                     </div>
                     {items.length > 0 && (
                       <div className="overflow-x-auto">

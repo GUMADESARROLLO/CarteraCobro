@@ -48,14 +48,28 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const rows = await query<ReciboRow[]>(
       `SELECT id, recibo, cod_cliente, name_cliente, DATE_FORMAT(fecha_recibo, '%Y-%m-%d') AS fecha_recibo,
               ruta, order_total, order_list, comment, status
-       FROM tbl_order_recibo ${where} ORDER BY fecha_recibo ASC, CAST(recibo AS UNSIGNED) ASC LIMIT ?`,
-      [...params, limit]
+       FROM tbl_order_recibo ${where} ORDER BY fecha_recibo ASC, CAST(recibo AS UNSIGNED) ASC, id ASC LIMIT ?`,
+      [...params, limit + 1]
     );
-    return new Response(JSON.stringify({ data: rows.map((r) => ({ ...r })) }), {
+    // Se pide una fila de más para saber si el reporte quedó recortado
+    const truncado = rows.length > limit;
+    return new Response(JSON.stringify({ data: rows.slice(0, limit).map((r) => ({ ...r })), truncado, limite: limit }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
   }
+
+  // Orden por columna (lista cerrada: nunca se concatena texto del usuario en el SQL)
+  const ORDEN_COLUMNAS: Record<string, string> = {
+    recibo: 'CAST(recibo AS UNSIGNED)',
+    cliente: 'cod_cliente',
+    nombre: 'name_cliente',
+    fecha: 'fecha_recibo',
+    vendedor: 'ruta',
+    total: "CAST(REPLACE(REPLACE(order_total, 'C$', ''), ',', '') AS DECIMAL(14,2))",
+  };
+  const ordenCol = ORDEN_COLUMNAS[url.searchParams.get('orden') ?? ''] ?? ORDEN_COLUMNAS.recibo;
+  const ordenDir = url.searchParams.get('dir') === 'asc' ? 'ASC' : 'DESC';
 
   const countRows = await query<RowDataPacket[]>(`SELECT COUNT(*) as total FROM tbl_order_recibo ${where}`, params);
   const total = Number(countRows[0].total);
@@ -64,7 +78,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
   const rows = await query<ReciboRow[]>(
     `SELECT id, recibo, cod_cliente, name_cliente, fecha_recibo, ruta, order_total, order_list, comment, status
-     FROM tbl_order_recibo ${where} ORDER BY recibo DESC LIMIT ? OFFSET ?`,
+     FROM tbl_order_recibo ${where} ORDER BY ${ordenCol} ${ordenDir}, id ${ordenDir} LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
 

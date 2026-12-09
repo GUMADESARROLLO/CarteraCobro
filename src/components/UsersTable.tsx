@@ -65,10 +65,7 @@ export default function UsersTable() {
     <div>
       <ToastContainer />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-soft">
-          <span className="num text-lg font-semibold text-ink">{users.length}</span> usuario(s)
-        </p>
+      <div className="mb-4 flex justify-end">
         <button type="button" onClick={openCreate} className="btn btn-primary">
           <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 5v14m7-7H5" />

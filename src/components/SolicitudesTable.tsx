@@ -1,12 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { DateRangePicker, createStaticRanges } from 'react-date-range';
-import 'react-date-range/dist/styles.css';
-import 'react-date-range/dist/theme/default.css';
-import { es } from 'date-fns/locale';
-import { addDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import Swal from 'sweetalert2';
 import SkeletonTable from './SkeletonTable';
 import Pagination from './Pagination';
+import { RangoFechas } from './DatePickers';
 import SortableTh, { type Orden } from './SortableTh';
 import { usePaginaCache, HttpError } from '../lib/usePaginaCache';
 import ToastContainer, { addToast } from './Toast';
@@ -72,12 +68,10 @@ export default function SolicitudesTable() {
   const [buscar, setBuscar] = useState('');
   const [fechaDesde, setFechaDesde] = useState(fmt(firstOfMonth));
   const [fechaHasta, setFechaHasta] = useState(fmt(today));
-  const [showPicker, setShowPicker] = useState(false);
   const [applied, setApplied] = useState(1);
   const [revisarSolicitud, setRevisarSolicitud] = useState<Solicitud | null>(null);
   const [vendedores, setVendedores] = useState<{ VENDEDOR: string; NOMBRE: string }[]>([]);
   const [vendedorSel, setVendedorSel] = useState('');
-  const pickerRef = useRef<HTMLDivElement>(null);
 
   const estadoRef = useRef(estado);
   const buscarRef = useRef(buscar);
@@ -89,38 +83,6 @@ export default function SolicitudesTable() {
   fechaDesdeRef.current = fechaDesde;
   fechaHastaRef.current = fechaHasta;
   vendedorRef.current = vendedorSel;
-
-  const [selectionRange, setSelectionRange] = useState({
-    startDate: firstOfMonth,
-    endDate: today,
-    key: 'selection',
-  });
-
-  const staticRanges = createStaticRanges([
-    {
-      label: 'Hoy',
-      range: () => ({ startDate: new Date(), endDate: new Date() }),
-    },
-    {
-      label: 'Últimos 7 días',
-      range: () => ({ startDate: addDays(new Date(), -6), endDate: new Date() }),
-    },
-    {
-      label: 'Últimos 30 días',
-      range: () => ({ startDate: addDays(new Date(), -29), endDate: new Date() }),
-    },
-    {
-      label: 'Este mes',
-      range: () => ({ startDate: startOfMonth(new Date()), endDate: new Date() }),
-    },
-    {
-      label: 'Mes anterior',
-      range: () => ({
-        startDate: startOfMonth(subMonths(new Date(), 1)),
-        endDate: endOfMonth(subMonths(new Date(), 1)),
-      }),
-    },
-  ]);
 
   const pageRef = useRef(page);
   pageRef.current = page;
@@ -217,34 +179,6 @@ export default function SolicitudesTable() {
       .then(j => setVendedores(j.vendedores ?? []))
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        setShowPicker(false);
-      }
-    }
-    if (showPicker) document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showPicker]);
-
-  function handleRangeChange(rangesByKey: Record<string, { startDate?: Date; endDate?: Date }>) {
-    const { startDate, endDate } = rangesByKey.selection;
-    if (startDate && endDate) {
-      setSelectionRange(prev => ({ ...prev, startDate, endDate }));
-      setFechaDesde(fmt(startDate));
-      setFechaHasta(fmt(endDate));
-    }
-  }
-
-  function formatDateRange(): string {
-    if (!fechaDesde || !fechaHasta) return 'Seleccionar rango…';
-    const d1 = new Date(fechaDesde + 'T00:00:00');
-    const d2 = new Date(fechaHasta + 'T00:00:00');
-    return d1.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
-      + ' - '
-      + d2.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
-  }
 
   function handleFilter() {
     setPage(1);
@@ -366,42 +300,12 @@ export default function SolicitudesTable() {
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
-            <div className="relative" ref={pickerRef}>
-              <label htmlFor="sol-rango" className="field-label">Rango de fechas</label>
-              <input
-                id="sol-rango"
-                type="text"
-                readOnly
-                value={formatDateRange()}
-                onClick={() => setShowPicker(!showPicker)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowPicker(!showPicker); }
-                  if (e.key === 'Escape') setShowPicker(false);
-                }}
-                aria-haspopup="dialog"
-                aria-expanded={showPicker}
-                className="input num w-64 cursor-pointer"
-              />
-              {showPicker && (
-                <div
-                  className="brand-picker popover absolute left-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_24px_48px_-24px_rgb(9_16_56/0.45)]"
-                  onKeyDown={(e) => { if (e.key === 'Escape') setShowPicker(false); }}
-                >
-                  <DateRangePicker
-                    ranges={[selectionRange]}
-                    onChange={handleRangeChange}
-                    locale={es}
-                    months={1}
-                    direction="vertical"
-                    staticRanges={staticRanges}
-                    inputRanges={[]}
-                    moveRangeOnFirstSelection={false}
-                    rangeColors={['var(--picker-range)']}
-                    color="var(--picker-range)"
-                  />
-                </div>
-              )}
-            </div>
+            <RangoFechas
+              idPrefix="sol-fecha"
+              desde={fechaDesde}
+              hasta={fechaHasta}
+              onChange={({ desde, hasta }) => { setFechaDesde(desde); setFechaHasta(hasta); }}
+            />
 
             <div>
               <label htmlFor="sol-estado" className="field-label">Estado</label>
@@ -466,47 +370,41 @@ export default function SolicitudesTable() {
                 <tr>
                   {([
                     ['Código', 'codigo', false], ['Ruta', 'ruta', false], ['Cliente', 'cliente', false], ['Cód. cliente', 'cod_cliente', false],
-                    ['Monto', 'monto', true], ['Fecha', 'fecha', false], ['Estado', 'estado', false],
+                    ['Monto', 'monto', true], ['Fecha', 'fecha', false],
                     ['Saldo actual', 'saldo_actual', true], ['Límite actual', 'limite_actual', true], ['Disponible actual', 'disponible_actual', true],
+                    ['Estado', 'estado', false],
                   ] as const).map(([h, col, right]) => (
                     <SortableTh key={col} label={h} col={col} orden={orden} onOrdenar={ordenar} align={right ? 'right' : 'left'} />
                   ))}
-                  <th scope="col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {data.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-12! text-center text-sm text-ink-soft!">
+                    <td colSpan={10} className="py-12! text-center text-sm text-ink-soft!">
                       Sin resultados para los filtros seleccionados.
                     </td>
                   </tr>
                 ) : (
                   data.map((s) => (
-                    <tr key={s.id}>
-                      <td className="num whitespace-nowrap font-semibold text-navy!">{s.codigo}</td>
+                    <tr key={s.id} className="row-link" onClick={() => { if (!window.getSelection()?.toString()) setRevisarSolicitud(s); }}>
+                      <td className="num whitespace-nowrap font-semibold text-navy!">
+                        <button type="button" className="row-btn" onClick={() => setRevisarSolicitud(s)} aria-label={`Revisar solicitud ${s.codigo} de ${s.cliente}`}>
+                          {s.codigo}
+                        </button>
+                      </td>
                       <td className="num whitespace-nowrap text-ink-soft!">{s.ruta}</td>
                       <td className="min-w-64 whitespace-normal break-words leading-snug">{s.cliente}</td>
                       <td className="num whitespace-nowrap text-ink-soft!">{s.cod_cliente.replace(/[-\s]+$/g, '')}</td>
                       <td className="num whitespace-nowrap text-right text-base font-semibold text-navy!">{formatMoney(s.monto)}</td>
                       <td className="num whitespace-nowrap text-ink-soft!">{formatDate(s.fecha)}</td>
-                      <td className="whitespace-nowrap">
-                        <span className={`badge ${ESTADO_BADGE[s.estado] ?? 'badge-info'}`}>
-                          {s.estado}
-                        </span>
-                      </td>
                       <td className="num whitespace-nowrap text-right">{formatMoney(s.saldo_actual)}</td>
                       <td className="num whitespace-nowrap text-right">{formatMoney(s.limite_actual)}</td>
                       <td className="num whitespace-nowrap text-right">{formatMoney(s.disponible_actual)}</td>
                       <td className="whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setRevisarSolicitud(s)}
-                          className="btn btn-royal btn-sm min-h-10!"
-                          aria-label={`Revisar solicitud ${s.codigo}`}
-                        >
-                          Revisar
-                        </button>
+                        <span className={`badge ${ESTADO_BADGE[s.estado] ?? 'badge-info'}`}>
+                          {s.estado}
+                        </span>
                       </td>
                     </tr>
                   ))

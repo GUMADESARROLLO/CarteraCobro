@@ -1,11 +1,7 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DateRangePicker, createStaticRanges } from 'react-date-range';
-import 'react-date-range/dist/styles.css';
-import 'react-date-range/dist/theme/default.css';
-import { es } from 'date-fns/locale';
-import { addDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import SkeletonTable from './SkeletonTable';
 import Pagination from './Pagination';
+import { RangoFechas } from './DatePickers';
 import SortableTh, { type Orden } from './SortableTh';
 import { usePaginaCache } from '../lib/usePaginaCache';
 import ToastContainer, { addToast } from './Toast';
@@ -52,7 +48,6 @@ export default function RecibosTable() {
   const [total, setTotal] = useState(0);
   const [fechaDesde, setFechaDesde] = useState(fmt(firstOfMonth));
   const [fechaHasta, setFechaHasta] = useState(fmt(today));
-  const [showPicker, setShowPicker] = useState(false);
   const [applied, setApplied] = useState(1);
   const [revisarRecibo, setRevisarRecibo] = useState<Recibo | null>(null);
   const [imprimirData, setImprimirData] = useState<Recibo[] | null>(null);
@@ -62,7 +57,6 @@ export default function RecibosTable() {
   const [vendedorSel, setVendedorSel] = useState('');
   const [buscar, setBuscar] = useState('');
   const [detallesOpen, setDetallesOpen] = useState<Set<number>>(new Set());
-  const pickerRef = useRef<HTMLDivElement>(null);
 
   const fechaDesdeRef = useRef(fechaDesde);
   const fechaHastaRef = useRef(fechaHasta);
@@ -74,38 +68,6 @@ export default function RecibosTable() {
   vendedorRef.current = vendedorSel;
   buscarRef.current = buscar;
   pageRef.current = page;
-
-  const [selectionRange, setSelectionRange] = useState({
-    startDate: firstOfMonth,
-    endDate: today,
-    key: 'selection',
-  });
-
-  const staticRanges = useMemo(() => createStaticRanges([
-    {
-      label: 'Hoy',
-      range: () => ({ startDate: new Date(), endDate: new Date() }),
-    },
-    {
-      label: 'Últm. 7 Días',
-      range: () => ({ startDate: addDays(new Date(), -6), endDate: new Date() }),
-    },
-    {
-      label: 'Últm. 30 Días',
-      range: () => ({ startDate: addDays(new Date(), -29), endDate: new Date() }),
-    },
-    {
-      label: 'Este Mes',
-      range: () => ({ startDate: startOfMonth(new Date()), endDate: new Date() }),
-    },
-    {
-      label: 'Mes Anterior',
-      range: () => ({
-        startDate: startOfMonth(subMonths(new Date(), 1)),
-        endDate: endOfMonth(subMonths(new Date(), 1)),
-      }),
-    },
-  ]), []);
 
   const cache = usePaginaCache<ReciboResponse>();
   const reqRef = useRef(0);
@@ -194,30 +156,6 @@ export default function RecibosTable() {
     return () => clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setShowPicker(false);
-    }
-    if (showPicker) document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showPicker]);
-
-  function handleRangeChange(rangesByKey: Record<string, { startDate?: Date; endDate?: Date }>) {
-    const { startDate, endDate } = rangesByKey.selection;
-    if (startDate && endDate) {
-      setSelectionRange(prev => ({ ...prev, startDate, endDate }));
-      setFechaDesde(fmt(startDate));
-      setFechaHasta(fmt(endDate));
-    }
-  }
-
-  function formatDateRange(): string {
-    const d1 = new Date(fechaDesde + 'T00:00:00');
-    const d2 = new Date(fechaHasta + 'T00:00:00');
-    return d1.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
-      + ' - ' + d2.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
-  }
-
   function handleFilter() { setPage(1); setApplied(n => n + 1); }
 
   // Cambiar de página vuelve a consultar (fetchData depende de page); la tabla no se desmonta
@@ -265,13 +203,6 @@ export default function RecibosTable() {
     return dt.toLocaleDateString('es-PE', { year: 'numeric', month: '2-digit', day: '2-digit' });
   }
 
-  useEffect(() => {
-    if (!showPicker) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setShowPicker(false); }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [showPicker]);
-
   const detailCols = ['FACTURA', 'VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO', 'TIPO'];
   const detailLabels: Record<string, string> = { RETENCION: 'RETENCIÓN' };
 
@@ -297,38 +228,12 @@ export default function RecibosTable() {
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div className="relative" ref={pickerRef}>
-            <span id="recibos-rango-label" className="field-label">Rango de fechas</span>
-            <button
-              type="button"
-              aria-labelledby="recibos-rango-label recibos-rango-valor"
-              aria-haspopup="dialog"
-              aria-expanded={showPicker}
-              onClick={() => setShowPicker(!showPicker)}
-              className="input num flex w-64 cursor-pointer items-center justify-between gap-2 text-left text-[15px]"
-            >
-              <span id="recibos-rango-valor" className="truncate">{formatDateRange()}</span>
-              <svg className="h-4 w-4 shrink-0 text-royal" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" strokeLinecap="round" />
-              </svg>
-            </button>
-            {showPicker && (
-              <div className="brand-picker popover absolute left-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_24px_48px_-24px_rgb(9_16_56/0.45)]">
-                <DateRangePicker
-                  ranges={[selectionRange]}
-                  onChange={handleRangeChange}
-                  locale={es}
-                  months={1}
-                  direction="vertical"
-                  staticRanges={staticRanges}
-                  inputRanges={[]}
-                  moveRangeOnFirstSelection={false}
-                  rangeColors={['var(--picker-range)']}
-                  color="var(--picker-range)"
-                />
-              </div>
-            )}
-          </div>
+          <RangoFechas
+            idPrefix="recibos-fecha"
+            desde={fechaDesde}
+            hasta={fechaHasta}
+            onChange={({ desde, hasta }) => { setFechaDesde(desde); setFechaHasta(hasta); }}
+          />
 
           <div>
             <label htmlFor="recibos-vendedor" className="field-label">Vendedor</label>

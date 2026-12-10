@@ -253,6 +253,40 @@ html[data-theme="dark"] {
     box-shadow: 0 0 0 3px rgb(41 182 232 / 0.35);
   }
 
+  /* ---------- Control segmentado (como el Cotizador: Todos / Morosos / …) ---------- */
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--color-mist);
+    border: 1px solid var(--color-line);
+  }
+  .seg-btn {
+    display: inline-flex;
+    min-height: 38px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: 9px;
+    color: var(--color-ink-soft);
+    font: 600 13px / 1 var(--font-display);
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  }
+  .seg-btn:hover { color: var(--color-ink); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--color-paper);
+    color: var(--color-royal);
+    box-shadow: 0 1px 3px rgb(21 32 79 / 0.14);
+  }
+  .seg-n {
+    font: 700 13px / 1 var(--font-num);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink-soft);
+  }
+
   /* ---------- Etiquetas de estado (pastilla) ---------- */
   .badge {
     display: inline-flex;
@@ -296,6 +330,20 @@ html[data-theme="dark"] {
   .data-table tbody tr { transition: background-color 150ms ease; }
   .data-table tbody tr:hover { background: var(--row-hover); }
   .data-table tbody tr:last-child td { border-bottom: 0; }
+  /* Fila que abre su detalle al hacer clic (como el Cotizador). El control real es un <button>
+     dentro de la fila (.row-btn), así también funciona con teclado: Tab + Enter. */
+  .data-table tbody tr.row-link { cursor: pointer; }
+  .data-table tbody tr.row-link:active { background: var(--color-line); }
+  .row-btn {
+    display: inline;
+    padding: 0;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  .row-btn:focus-visible { outline: 3px solid var(--color-cyan); outline-offset: 3px; }
 
   /* ---------- Modales ---------- */
   .modal-backdrop {
@@ -356,40 +404,69 @@ html[data-theme="dark"] {
 }
 
 /*
- * ---------- Calendario (react-date-range) y SweetAlert2 ----------
+ * ---------- Datepicker (react-datepicker) y SweetAlert2 ----------
  * Fuera de @layer a propósito: el CSS de esas librerías no está en ninguna capa y,
- * por las reglas de cascada, cualquier estilo sin capa gana a uno dentro de una capa
- * (por eso dentro de @layer components el calendario seguía blanco en modo oscuro).
+ * por las reglas de cascada, cualquier estilo sin capa gana a uno dentro de una capa.
+ * Colores con los tokens del tema, así el calendario sigue al modo claro/oscuro.
  */
-.brand-picker .rdrCalendarWrapper,
-.brand-picker .rdrDateRangePickerWrapper { font-family: var(--font-body); color: var(--color-ink); }
-.brand-picker .rdrDefinedRangesWrapper { border-right-color: var(--color-line); }
-.brand-picker .rdrStaticRange { border-bottom-color: var(--color-line); }
-.brand-picker .rdrStaticRange:hover .rdrStaticRangeLabel,
-.brand-picker .rdrStaticRange:focus .rdrStaticRangeLabel { background: var(--color-mist); }
-.brand-picker .rdrStaticRangeSelected { color: var(--color-royal) !important; font-weight: 700; }
-.brand-picker .rdrDateDisplayWrapper { background: var(--color-mist); }
-.brand-picker .rdrDateDisplayItem { border-radius: 10px; box-shadow: none; border: 1px solid var(--color-line); }
-.brand-picker .rdrDateDisplayItemActive { border-color: var(--color-royal); }
-.brand-picker .rdrDateDisplayItem input { color: var(--color-ink); font-family: var(--font-num); font-size: 14px; }
-.brand-picker .rdrMonthName,
-.brand-picker .rdrWeekDay { color: var(--color-ink-soft); font-family: var(--font-display); }
-.brand-picker .rdrDayNumber span { font-family: var(--font-num); font-size: 14px; }
-.brand-picker .rdrDayToday .rdrDayNumber span:after { background: var(--color-cyan); }
-.brand-picker .rdrNextPrevButton { background: var(--color-mist); border-radius: 10px; }
-.brand-picker .rdrNextPrevButton:hover { background: var(--color-line); }
-/* Superficies y textos del calendario siguen al tema (la librería trae blanco fijo) */
-.brand-picker .rdrCalendarWrapper,
-.brand-picker .rdrDefinedRangesWrapper,
-.brand-picker .rdrStaticRange { background: var(--color-paper); }
-.brand-picker .rdrStaticRangeLabel,
-.brand-picker .rdrDayNumber span,
-.brand-picker .rdrMonthAndYearPickers select { color: var(--color-ink); }
-.brand-picker .rdrDateDisplayItem { background: var(--color-paper); }
-.brand-picker .rdrDayPassive .rdrDayNumber span { color: var(--color-ink-soft); opacity: 0.5; }
-.brand-picker .rdrDayDisabled { background: var(--color-mist); }
-.brand-picker .rdrPprevButton i { border-right-color: var(--color-ink-soft); }
-.brand-picker .rdrNextButton i { border-left-color: var(--color-ink-soft); }
+/* Doble clase: el CSS de react-datepicker (z-index: 1) se carga después y ganaría con una sola */
+.react-datepicker-popper.cc-dp-popper { z-index: 70; }
+.cc-dp.react-datepicker {
+  font-family: var(--font-body);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 48px -24px rgb(9 16 56 / 0.45);
+  overflow: hidden;
+}
+.cc-dp .react-datepicker__header {
+  background: var(--color-mist);
+  border-bottom: 1px solid var(--color-line);
+  padding-top: 10px;
+}
+.cc-dp .react-datepicker__current-month {
+  color: var(--color-ink);
+  font: 700 15px / 1.4 var(--font-display);
+  text-transform: capitalize;
+}
+.cc-dp .react-datepicker__day-name {
+  color: var(--color-ink-soft);
+  font: 700 12px / 2.2 var(--font-display);
+  text-transform: capitalize;
+}
+.cc-dp .react-datepicker__day-name,
+.cc-dp .react-datepicker__day { width: 2.2rem; margin: 0.12rem; }
+.cc-dp .react-datepicker__day {
+  color: var(--color-ink);
+  font: 600 15px / 2.2rem var(--font-num);
+  border-radius: 10px;
+}
+.cc-dp .react-datepicker__day:not([aria-disabled="true"]):hover { background: var(--color-mist); }
+.cc-dp .react-datepicker__day--outside-month { color: var(--color-ink-soft); opacity: 0.5; }
+.cc-dp .react-datepicker__day--disabled { color: var(--color-ink-soft) !important; opacity: 0.35; }
+.cc-dp .react-datepicker__day--today { box-shadow: inset 0 -3px 0 var(--color-cyan); font-weight: 800; }
+.cc-dp .react-datepicker__day--in-range,
+.cc-dp .react-datepicker__day--in-selecting-range {
+  background: color-mix(in srgb, var(--picker-range) 18%, transparent) !important;
+  color: var(--color-ink) !important;
+}
+.cc-dp .react-datepicker__day--selected,
+.cc-dp .react-datepicker__day--range-start,
+.cc-dp .react-datepicker__day--range-end,
+.cc-dp .react-datepicker__day--selecting-range-start,
+.cc-dp .react-datepicker__day--selecting-range-end {
+  background: var(--picker-range) !important;
+  color: #fff !important;
+}
+.cc-dp .react-datepicker__day--keyboard-selected:not(.react-datepicker__day--selected) {
+  background: transparent;
+  outline: 2px solid var(--color-cyan);
+  outline-offset: -2px;
+}
+.cc-dp .react-datepicker__navigation { top: 8px; }
+.cc-dp .react-datepicker__navigation-icon::before { border-color: var(--color-royal); }
+.cc-dp .react-datepicker__navigation:hover .react-datepicker__navigation-icon::before { border-color: var(--color-ink); }
 
 /* SweetAlert2 con los tokens del tema */
 .swal2-popup { background: var(--color-paper) !important; color: var(--color-ink) !important; border-radius: 20px !important; }
@@ -400,8 +477,6 @@ html[data-theme="dark"] {
   border-color: var(--color-line) !important;
 }
 .swal2-container.swal2-backdrop-show { background: var(--backdrop) !important; }
-.brand-picker .rdrDateDisplayItem input::placeholder { color: var(--placeholder); }
-.brand-picker .rdrMonthAndYearPickers select:hover { background-color: var(--color-mist); }
 
 @keyframes sheet-in { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
 @keyframes fade-only { from { opacity: 0; } }

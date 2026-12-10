@@ -9,7 +9,7 @@ CarteraCobro: internal collections-portfolio ("cartera de cobro") app for review
 ## Commands
 
 ```bash
-npm install            # .npmrc sets legacy-peer-deps=true (needed for react-date-range with React 19)
+npm install            # .npmrc sets legacy-peer-deps=true (originally for react-date-range, since replaced by react-datepicker; kept to avoid React 19 peer conflicts)
 npm run dev            # astro dev server (http://localhost:4321)
 npm run build          # astro check (type-check) + astro build -> dist/
 npm run preview        # serve the build
@@ -26,12 +26,12 @@ There is no test suite or linter configured; `astro check` (run by `npm run buil
 - `security.checkOrigin` is disabled in `astro.config.mjs` on purpose: it was turned off to fix "Cross-site POST form submissions are forbidden" errors in the deployed container. Don't turn it back on without checking the deployment.
 
 ### Two databases
-- **MySQL** (`src/lib/db.ts`, `query()` for SELECTs / `execute()` for writes, pooled via `mysql2`) — primary store. App-owned tables: `sessions`, `users_cartera` (auto-created by `initDatabase()` on the first request in `middleware.ts`; also in `schema.sql`). Domain tables `tbl_order_recibo`, `tbl_order_recibo_adjuntos`, `solicitudes` belong to an existing shared database and are **not** created by the app (see `seed-*.sql` / `migrate-resolucion.sql` for their shape).
-- **SQL Server** (`src/lib/db-mssql.ts`, `mssql`) — read-only, used for the vendedor (sales rep) catalog: `PRODUCCION.dbo.vtVS2_Vendedor` in `api/vendedores.ts`. A record's `ruta` column matches `VENDEDOR`.
+- **MySQL** (`src/lib/db.ts`, `query()` for SELECTs / `execute()` for writes, pooled via `mysql2`) — primary store. App-owned tables: `sessions`, `users_cartera`, `descuentos` (effective-dated, append-only discount history — `contado` global with cod_cliente NULL, `cancelacion` per client, closed list `OPCIONES_CANCELACION` = 5 or 10%, always effective from today — the API rejects other values and ignores any date; the rate for a date is the row with the latest `vigente_desde` <= that date, see `lib/descuentos.ts` `porcentajeEn()`; changes can't be backdated, only future ones can be deleted; auto-created by `initDatabase()` on the first request in `middleware.ts`; also in `schema.sql`). Domain tables `tbl_order_recibo` (`status` 3 = deleted by the vendedor, always excluded like SAC; 4 = anulación), `tbl_order_recibo_adjuntos`, `solicitudes` belong to an existing shared database and are **not** created by the app (see `seed-*.sql` / `migrate-resolucion.sql` for their shape).
+- **SQL Server** (`src/lib/db-mssql.ts`, `mssql`) — read-only, used for the vendedor (sales rep) catalog: `PRODUCCION.dbo.vtVS2_Vendedor` in `api/vendedores.ts`. A record's `ruta` column matches `VENDEDOR`. The Clientes section (`lib/clientes.ts`) reads active clients from `Softland.umk.CLIENTE` (+ `umk.CONDICION_PAGO`), caches them 5 min in memory and filters/sorts/paginates in Node, joining MySQL `solicitudes` (incrementos) and `descuentos` by client code.
 
 ### Auth & authorization
 - `src/middleware.ts` validates the `session` cookie against the MySQL `sessions` table (DB-backed, 24h TTL, user JSON stored in `data`) and sets `Astro.locals.user` (`SessionUser` in `lib/session.ts`, typed in `src/env.d.ts`). Unauthenticated requests get 401 on `/api/*` or a redirect to `/login?redirect=…`. Only `/login`, `/api/auth/login` and `/_astro/*` are public.
-- Roles: `Admin` | `Cartera`. Role checks are done **inside each API route** (`locals.user.role !== 'Admin'` → 403) — mutations (`PUT recibos/[id]` comment, `PUT solicitudes/[id]` estado/resolucion, user CRUD) are Admin-only. Sidebar links per role live in `components/Sidebar.tsx`.
+- Roles: `Admin` | `Cartera`. Role checks are done **inside each API route** (`locals.user.role !== 'Admin'` → 403) — mutations (`PUT recibos/[id]` comment, `PUT solicitudes/[id]` estado/resolucion, `POST descuentos` / `DELETE descuentos/[id]`, user CRUD) are Admin-only. Sidebar links per role live in `components/Sidebar.tsx`.
 
 ### API conventions
 - List endpoints (`api/recibos.ts`, `api/solicitudes.ts`) build a parameterized `WHERE` from query params (`page`, `fecha_desde`, `fecha_hasta`, `vendedor`, `buscar`/`estado`), page size 20, and with `?export=csv` return an **xlsx** file (SheetJS) of up to 10000 rows instead of JSON.

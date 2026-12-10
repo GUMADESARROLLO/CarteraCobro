@@ -1,0 +1,14 @@
+---
+import MainLayout from '../../layouts/MainLayout.astro';
+import ClientesTable from '../../components/ClientesTable';
+
+const user = Astro.locals.user as { role: string } | undefined;
+
+if (!user) {
+  return Astro.redirect('/login');
+}
+---
+
+<MainLayout title="Clientes">
+  <ClientesTable client:load role={user.role} />
+</MainLayout>

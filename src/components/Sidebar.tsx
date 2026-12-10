@@ -6,16 +6,18 @@ interface SidebarProps {
   currentPath: string;
 }
 
-type IconName = 'solicitudes' | 'recibos' | 'usuarios';
+type IconName = 'solicitudes' | 'recibos' | 'clientes' | 'usuarios';
 
 const links: Record<string, { href: string; label: string; icon: IconName }[]> = {
   Cartera: [
     { href: '/cartera/solicitudes', label: 'Solicitudes', icon: 'solicitudes' },
     { href: '/cartera/recibos', label: 'Recibos', icon: 'recibos' },
+    { href: '/cartera/clientes', label: 'Clientes', icon: 'clientes' },
   ],
   Admin: [
     { href: '/cartera/solicitudes', label: 'Solicitudes', icon: 'solicitudes' },
     { href: '/cartera/recibos', label: 'Recibos', icon: 'recibos' },
+    { href: '/cartera/clientes', label: 'Clientes', icon: 'clientes' },
     { href: '/admin/users', label: 'Usuarios', icon: 'usuarios' },
   ],
 };
@@ -35,6 +37,14 @@ const icons: Record<IconName, ReactNode> = {
     <>
       <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
       <path d="M9 8h6M9 12h6M9 16h3" />
+    </>
+  ),
+  // Tienda (cliente: farmacia / botica)
+  clientes: (
+    <>
+      <path d="M4 10v10h16V10" />
+      <path d="M3 10l1.5-6h15L21 10a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z" />
+      <path d="M10 20v-5h4v5" />
     </>
   ),
   // Grupo de personas

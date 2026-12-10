@@ -21,3 +21,23 @@ CREATE TABLE IF NOT EXISTS `users_cartera` (
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB;
+
+-- Descuentos con vigencia (append-only): el porcentaje aplicable en una fecha es el de la fila con
+-- mayor vigente_desde <= esa fecha, así los cambios no son retroactivos.
+-- tipo 'contado' = global (cod_cliente NULL); 'cancelacion' = por cliente (Softland umk.CLIENTE.CLIENTE).
+CREATE TABLE IF NOT EXISTS `descuentos` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `tipo` enum('contado','cancelacion') NOT NULL,
+  `cod_cliente` varchar(20) NULL,
+  `porcentaje` decimal(5,2) NOT NULL,
+  `vigente_desde` date NOT NULL,
+  `nota` varchar(255) NULL,
+  `created_by` int(11) NULL,
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  INDEX `idx_tipo_cliente_vigencia` (`tipo`, `cod_cliente`, `vigente_desde`)
+) ENGINE=InnoDB;
+
+INSERT INTO `descuentos` (tipo, cod_cliente, porcentaje, vigente_desde, nota)
+SELECT 'contado', NULL, 10, '2000-01-01', 'Valor inicial' FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `descuentos` WHERE tipo = 'contado' AND cod_cliente IS NULL);

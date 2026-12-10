@@ -89,7 +89,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
     const data = rows.map((r) => ({
       Codigo: r.codigo,
-      Ruta: r.ruta,
+      Solicita: r.ruta,
       Cliente: r.cliente,
       'Cod.Cliente': r.cod_cliente,
       Monto: Number(r.monto),

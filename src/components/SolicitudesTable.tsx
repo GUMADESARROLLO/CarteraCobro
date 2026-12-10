@@ -369,7 +369,7 @@ export default function SolicitudesTable() {
               <thead>
                 <tr>
                   {([
-                    ['Código', 'codigo', false], ['Ruta', 'ruta', false], ['Cliente', 'cliente', false], ['Cód. cliente', 'cod_cliente', false],
+                    ['Código', 'codigo', false], ['Solicita', 'ruta', false], ['Cliente', 'cliente', false], ['Cód. cliente', 'cod_cliente', false],
                     ['Monto', 'monto', true], ['Fecha', 'fecha', false],
                     ['Saldo actual', 'saldo_actual', true], ['Límite actual', 'limite_actual', true], ['Disponible actual', 'disponible_actual', true],
                     ['Estado', 'estado', false],

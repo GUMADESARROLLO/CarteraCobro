@@ -28,4 +28,9 @@ services:
       DB_SQLSRV_USERNAME: ${DB_SQLSRV_USERNAME:-sa}
       DB_SQLSRV_PASSWORD: ${DB_SQLSRV_PASSWORD:-cartera_cobro}
 
+      # Notificaciones push (ntfy). Sin NTFY_URL/NTFY_TOKEN no se notifica.
+      NTFY_URL: ${NTFY_URL:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      NTFY_TOPIC_PREFIX: ${NTFY_TOPIC_PREFIX:-gmv-}
+
     restart: unless-stopped

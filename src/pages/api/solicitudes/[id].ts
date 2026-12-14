@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
-import { execute } from '../../../lib/db';
+import type { RowDataPacket } from 'mysql2/promise';
+import { execute, query } from '../../../lib/db';
+import { notificarSolicitud } from '../../../lib/ntfy';
 
 export const PUT: APIRoute = async ({ params, request, locals }) => {
   const user = locals.user as { role: string } | undefined;
@@ -26,10 +28,29 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
       });
     }
 
+    const [antes] = await query<RowDataPacket[]>(
+      'SELECT estado, ruta, cliente, cod_cliente FROM solicitudes WHERE id = ?', [id]
+    );
+    if (!antes) {
+      return new Response(JSON.stringify({ error: 'Solicitud no encontrada' }), {
+        status: 404, headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     await execute(
       'UPDATE solicitudes SET estado = ?, resolucion = ? WHERE id = ?',
       [estado, resolucion || null, id]
     );
+
+    // Aviso push al vendedor solo si el estado cambió; sin esperar (ntfy caído no bloquea)
+    if (antes.estado !== estado) {
+      void notificarSolicitud({
+        ruta: String(antes.ruta ?? ''),
+        cliente: String(antes.cliente ?? ''),
+        codCliente: String(antes.cod_cliente ?? ''),
+        estado: estado as 'Aprobado' | 'Rechazado',
+      });
+    }
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200, headers: { 'Content-Type': 'application/json' },

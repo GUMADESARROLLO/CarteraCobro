@@ -4,6 +4,13 @@ interface Props {
   total: number;
   pageSize: number;
   onChange: (page: number) => void;
+  /** Mostrar aunque haya una sola página */
+  siempre?: boolean;
+  /** Sustantivo tras el total ("solicitudes") */
+  unidad?: string;
+  /** Anterior/Siguiente como flechas compactas */
+  flechas?: boolean;
+  className?: string;
 }
 
 /** Números visibles: primera, última y una ventana de ±1 alrededor de la actual, con "…" en los saltos. */
@@ -19,8 +26,8 @@ function paginas(page: number, totalPages: number): (number | '…')[] {
   return out;
 }
 
-export default function Pagination({ page, totalPages, total, pageSize, onChange }: Props) {
-  if (totalPages <= 1) return null;
+export default function Pagination({ page, totalPages, total, pageSize, onChange, siempre, unidad, flechas, className = 'mt-4' }: Props) {
+  if (totalPages <= 1 && !(siempre && total > 0)) return null;
 
   const ir = (p: number) => {
     const destino = Math.min(totalPages, Math.max(1, p));
@@ -30,14 +37,14 @@ export default function Pagination({ page, totalPages, total, pageSize, onChange
   const hasta = Math.min(page * pageSize, total);
 
   return (
-    <nav className="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Paginación">
+    <nav className={`${className} flex flex-wrap items-center justify-between gap-3`} aria-label="Paginación">
       <span className="text-sm text-ink-soft">
         Mostrando <span className="num font-semibold text-ink">{desde.toLocaleString('es-NI')}</span>–<span className="num font-semibold text-ink">{hasta.toLocaleString('es-NI')}</span> de{' '}
-        <span className="num font-semibold text-ink">{total.toLocaleString('es-NI')}</span>
+        <span className="num font-semibold text-ink">{total.toLocaleString('es-NI')}</span>{unidad ? ` ${unidad}` : ''}
       </span>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => ir(page - 1)} disabled={page <= 1} className="btn btn-line btn-sm min-h-10!">
-          Anterior
+        <button type="button" onClick={() => ir(page - 1)} disabled={page <= 1} className={`btn btn-line btn-sm min-h-10! ${flechas ? 'min-w-10 px-0!' : ''}`} aria-label="Página anterior">
+          {flechas ? <span aria-hidden="true">‹</span> : 'Anterior'}
         </button>
         {paginas(page, totalPages).map((p, i) =>
           p === '…' ? (
@@ -55,8 +62,8 @@ export default function Pagination({ page, totalPages, total, pageSize, onChange
             </button>
           )
         )}
-        <button type="button" onClick={() => ir(page + 1)} disabled={page >= totalPages} className="btn btn-line btn-sm min-h-10!">
-          Siguiente
+        <button type="button" onClick={() => ir(page + 1)} disabled={page >= totalPages} className={`btn btn-line btn-sm min-h-10! ${flechas ? 'min-w-10 px-0!' : ''}`} aria-label="Página siguiente">
+          {flechas ? <span aria-hidden="true">›</span> : 'Siguiente'}
         </button>
       </div>
     </nav>

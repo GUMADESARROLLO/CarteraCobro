@@ -31,9 +31,11 @@ interface FechaPickerProps {
   /** Abre el calendario apenas se muestra el campo */
   abrir?: boolean;
   pickerRef?: Ref<DatePicker>;
+  /** Formato visible (date-fns); además acepta escribir dd/mm/aaaa */
+  formato?: string;
 }
 
-export function FechaPicker({ id, value, onChange, minDate, maxDate, placeholder = 'dd/mm/aaaa', className = '', required, rango, ariaLabel, abrir, pickerRef }: FechaPickerProps) {
+export function FechaPicker({ id, value, onChange, minDate, maxDate, placeholder = 'dd/mm/aaaa', className = '', required, rango, ariaLabel, abrir, pickerRef, formato }: FechaPickerProps) {
   return (
     <div className={`relative ${className}`}>
       <DatePicker
@@ -51,7 +53,7 @@ export function FechaPicker({ id, value, onChange, minDate, maxDate, placeholder
         minDate={minDate ? aFecha(minDate) ?? undefined : undefined}
         maxDate={maxDate ? aFecha(maxDate) ?? undefined : undefined}
         locale={es}
-        dateFormat="dd/MM/yyyy"
+        dateFormat={formato ? [formato, 'dd/MM/yyyy', 'd/M/yyyy'] : 'dd/MM/yyyy'}
         placeholderText={placeholder}
         className="input num pr-10 text-[15px]"
         wrapperClassName="w-full"
@@ -83,13 +85,17 @@ interface RangoFechasProps {
   ancho?: string;
   /** Abre el calendario "Desde" apenas aparece */
   abrirAlMostrar?: boolean;
+  /** Clases del contenedor de los dos pickers */
+  className?: string;
+  /** Formato visible (date-fns), p. ej. 'd MMM yyyy'; siempre acepta escribir dd/mm/aaaa */
+  formato?: string;
 }
 
 /** Dos datepickers "Desde / Hasta": el final nunca queda antes del inicial. */
-export function RangoFechas({ idPrefix, desde, hasta, onChange, labelDesde = 'Desde', labelHasta = 'Hasta', ancho = 'w-40', abrirAlMostrar }: RangoFechasProps) {
+export function RangoFechas({ idPrefix, desde, hasta, onChange, labelDesde = 'Desde', labelHasta = 'Hasta', ancho = 'w-40', abrirAlMostrar, className = 'flex flex-wrap items-end gap-3', formato }: RangoFechasProps) {
   const hastaRef = useRef<DatePicker>(null);
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className={className}>
       <div className={ancho}>
         <label id={`${idPrefix}-desde-label`} htmlFor={`${idPrefix}-desde`} className="field-label">{labelDesde}</label>
         <FechaPicker
@@ -102,6 +108,7 @@ export function RangoFechas({ idPrefix, desde, hasta, onChange, labelDesde = 'De
           }}
           rango={{ inicio: desde, fin: hasta, rol: 'inicio' }}
           abrir={abrirAlMostrar}
+          formato={formato}
         />
       </div>
       <div className={ancho}>
@@ -113,6 +120,7 @@ export function RangoFechas({ idPrefix, desde, hasta, onChange, labelDesde = 'De
           minDate={desde || undefined}
           rango={{ inicio: desde, fin: hasta, rol: 'fin' }}
           pickerRef={hastaRef}
+          formato={formato}
         />
       </div>
     </div>

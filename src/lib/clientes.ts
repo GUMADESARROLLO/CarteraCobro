@@ -39,7 +39,7 @@ export type Cliente = ClienteSoftland & {
 export const normalizarCodigo = (c: string) => c.replace(/[-\s]+$/g, '').trim();
 
 // "FARMACIA LOPEZ - RUC 2810905300001C" → nombre y RUC por separado (también "RUR", errata común)
-function separarRuc(nombre: string): { nombre: string; ruc: string | null } {
+export function separarRuc(nombre: string): { nombre: string; ruc: string | null } {
   const m = /\s*-?\s*RU[CR]\s*:?\s*([A-Z0-9-]+)\s*$/i.exec(nombre);
   return m ? { nombre: nombre.slice(0, m.index).trim(), ruc: m[1] } : { nombre: nombre.trim(), ruc: null };
 }

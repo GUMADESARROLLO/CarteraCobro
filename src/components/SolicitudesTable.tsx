@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import Swal from 'sweetalert2';
-import SkeletonTable from './SkeletonTable';
 import Pagination from './Pagination';
 import { RangoFechas } from './DatePickers';
 import SortableTh, { type Orden } from './SortableTh';
@@ -14,6 +13,7 @@ interface Solicitud {
   ruta: string;
   cliente: string;
   cod_cliente: string;
+  ruc: string | null;
   monto: number;
   fecha: string;
   estado: string;
@@ -33,16 +33,22 @@ interface SolicitudResponse {
 
 const ESTADOS = ['', 'Pendiente', 'Aprobado', 'Rechazado'];
 const ESTADO_LABELS: Record<string, string> = {
-  '': 'Todos',
+  '': 'Todos los estados',
   'Pendiente': 'Pendiente',
-  'Aprobado': 'Aprobado',
-  'Rechazado': 'Rechazado',
+  'Aprobado': 'Aprobada',
+  'Rechazado': 'Rechazada',
 };
 
-const ESTADO_BADGE: Record<string, string> = {
-  Pendiente: 'badge-pending',
-  Aprobado: 'badge-ok',
-  Rechazado: 'badge-bad',
+const ico = (d: string) => (
+  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" /><path d={d} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const ESTADO_INFO: Record<string, { clase: string; label: string; icono: ReactNode }> = {
+  Pendiente: { clase: 'badge-pending', label: 'Pendiente', icono: ico('M12 7v5l3 2') },
+  Aprobado: { clase: 'badge-ok', label: 'Aprobada', icono: ico('M8 12.5l2.5 2.5L16 9.5') },
+  Rechazado: { clase: 'badge-bad', label: 'Rechazada', icono: ico('M9 9l6 6M15 9l-6 6') },
 };
 
 export default function SolicitudesTable() {
@@ -266,156 +272,205 @@ export default function SolicitudesTable() {
     return true;
   }
 
-  function formatMoney(n: number): string {
-    return n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (n: number) => n.toLocaleString('es-NI', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // "15 dic 2026" y "16:40" (hora local)
+  function fechaHora(d: string) {
+    const f = new Date(d);
+    const dia = f.toLocaleDateString('es-NI', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '').replace(/ de /g, ' ');
+    const hora = f.toLocaleTimeString('es-NI', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return { dia, hora };
   }
 
-  function formatDate(d: string): string {
-    return new Date(d).toLocaleDateString('es-PE', {
-      year: 'numeric', month: '2-digit', day: '2-digit',
-    });
-  }
+  const nombreVendedor = (ruta: string) => vendedores.find((v) => v.VENDEDOR === ruta)?.NOMBRE?.trim() || null;
 
   return (
     <div>
       <ToastContainer />
 
-      <div className="card mb-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-[240px] flex-1">
-            <label htmlFor="sol-buscar" className="field-label">Buscar</label>
-            <div className="relative">
-              <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" />
-              </svg>
-              <input
-                id="sol-buscar"
-                type="search"
-                value={buscar}
-                onChange={(e) => setBuscar(e.target.value)}
-                placeholder="Código de solicitud o cliente…"
-                className="input pl-10"
-              />
+      <div className="card relative overflow-hidden" aria-busy={loading}>
+        {/* Filtros — móvil: rejilla de 2 col · md: 4 col · xl+: una sola línea */}
+        <div className="border-b border-line p-4 sm:p-5">
+          <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4 xl:flex xl:flex-nowrap">
+            <div className="col-span-2 min-w-0 md:col-span-4 xl:flex-1">
+              <label htmlFor="sol-buscar" className="field-label">Buscar cliente o código</label>
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-0 flex w-12 items-center justify-center border-r border-line text-ink-soft" aria-hidden="true">
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+                  </svg>
+                </span>
+                <input
+                  id="sol-buscar"
+                  type="search"
+                  value={buscar}
+                  onChange={(e) => setBuscar(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleFilter(); }}
+                  placeholder="Código, nombre o solicitud (SAC-…, F13-…)"
+                  className="input pl-16"
+                />
+              </div>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-end gap-3">
             <RangoFechas
               idPrefix="sol-fecha"
               desde={fechaDesde}
               hasta={fechaHasta}
               onChange={({ desde, hasta }) => { setFechaDesde(desde); setFechaHasta(hasta); }}
+              className="col-span-2 grid grid-cols-2 items-end gap-3 xl:flex xl:shrink-0"
+              ancho="min-w-0 xl:w-36 2xl:w-40"
+              formato="d MMM yyyy"
             />
 
-            <div>
+            <div className="min-w-0 xl:w-36 xl:shrink-0 2xl:w-44">
               <label htmlFor="sol-estado" className="field-label">Estado</label>
-              <select
-                id="sol-estado"
-                value={estado}
-                onChange={(e) => { setEstado(e.target.value); }}
-                className="input w-36"
-              >
+              <select id="sol-estado" value={estado} onChange={(e) => setEstado(e.target.value)} className="input w-full">
                 {ESTADOS.map((s) => (
                   <option key={s} value={s}>{ESTADO_LABELS[s]}</option>
                 ))}
               </select>
             </div>
 
-            <div>
-              <label htmlFor="sol-vendedor" className="field-label">Vendedor</label>
-              <select
-                id="sol-vendedor"
-                value={vendedorSel}
-                onChange={(e) => { setVendedorSel(e.target.value); }}
-                className="input w-48"
-              >
-                <option value="">Todos</option>
+            <div className="min-w-0 xl:w-40 xl:shrink-0 2xl:w-48">
+              <label htmlFor="sol-vendedor" className="field-label">Solicitante</label>
+              <select id="sol-vendedor" value={vendedorSel} onChange={(e) => setVendedorSel(e.target.value)} className="input w-full truncate">
+                <option value="">Todos los usuarios</option>
                 {vendedores.map((v) => (
                   <option key={v.VENDEDOR} value={v.VENDEDOR}>{v.VENDEDOR} - {v.NOMBRE}</option>
                 ))}
               </select>
             </div>
 
-            <button type="button" onClick={handleFilter} className="btn btn-primary">
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" strokeLinejoin="round" />
-              </svg>
-              Filtrar
-            </button>
-
-            <button type="button" onClick={exportCSV} className="btn btn-line">
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              Exportar
-            </button>
+            <div className="col-span-2 flex gap-3 md:col-span-4 xl:shrink-0">
+              <button type="button" onClick={handleFilter} className="btn btn-primary flex-1 xl:min-w-32 xl:flex-none">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <path d="M4 6h16M7 12h10M10 18h4" strokeLinecap="round" />
+                </svg>
+                Filtrar
+              </button>
+              <button type="button" onClick={exportCSV} className="btn btn-line min-w-11 px-0! xl:flex-none" title="Exportar a Excel" aria-label="Exportar a Excel">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {!loaded ? (
-        <SkeletonTable columns={10} rows={10} />
-      ) : (
-        <div className="card relative overflow-hidden" aria-busy={loading}>
-          {loading && (
-            <div className="pointer-events-none absolute inset-x-0 top-12 z-10 flex justify-center" role="status">
-              <span className="popover inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2 text-sm font-semibold text-ink shadow-[0_12px_28px_-16px_rgb(9_16_56/0.5)]">
-                <span className="spinner h-4! w-4! border-2!" aria-hidden="true" /> Procesando…
-              </span>
-            </div>
-          )}
-          <div className={`overflow-x-auto transition-opacity duration-150 ${loading ? 'opacity-50' : ''}`}>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  {([
-                    ['Código', 'codigo', false], ['Solicita', 'ruta', false], ['Cliente', 'cliente', false], ['Cód. cliente', 'cod_cliente', false],
-                    ['Monto', 'monto', true], ['Fecha', 'fecha', false],
-                    ['Saldo actual', 'saldo_actual', true], ['Límite actual', 'limite_actual', true], ['Disponible actual', 'disponible_actual', true],
-                    ['Estado', 'estado', false],
-                  ] as const).map(([h, col, right]) => (
-                    <SortableTh key={col} label={h} col={col} orden={orden} onOrdenar={ordenar} align={right ? 'right' : 'left'} />
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="py-12! text-center text-sm text-ink-soft!">
-                      Sin resultados para los filtros seleccionados.
-                    </td>
+        {loading && loaded && (
+          <div className="pointer-events-none absolute inset-x-0 top-40 z-10 flex justify-center" role="status">
+            <span className="popover inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2 text-sm font-semibold text-ink shadow-[0_12px_28px_-16px_rgb(9_16_56/0.5)]">
+              <span className="spinner h-4! w-4! border-2!" aria-hidden="true" /> Procesando…
+            </span>
+          </div>
+        )}
+
+        <div className={`overflow-x-auto transition-opacity duration-150 ${loading && loaded ? 'opacity-50' : ''}`}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <SortableTh label="Cliente" col="cliente" orden={orden} onOrdenar={ordenar} />
+                <SortableTh label="Solicitud y fecha" col="fecha" orden={orden} onOrdenar={ordenar} />
+                <SortableTh label="Límite actual" col="limite_actual" orden={orden} onOrdenar={ordenar} />
+                <SortableTh label="Nuevo límite e incremento" col="monto" orden={orden} onOrdenar={ordenar} align="right" />
+                <SortableTh label="Solicitada por" col="ruta" orden={orden} onOrdenar={ordenar} />
+                <SortableTh label="Estado" col="estado" orden={orden} onOrdenar={ordenar} />
+                <th scope="col" className="text-right!">Detalle</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!loaded ? (
+                Array.from({ length: 8 }).map((_, r) => (
+                  <tr key={r} aria-hidden="true">
+                    {Array.from({ length: 7 }).map((_, c) => (
+                      <td key={c}><div className="skeleton h-4" style={{ width: `${55 + ((r + c) % 4) * 10}%` }} /></td>
+                    ))}
                   </tr>
-                ) : (
-                  data.map((s) => (
+                ))
+              ) : data.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12! text-center text-sm text-ink-soft!">
+                    Sin resultados para los filtros seleccionados.
+                  </td>
+                </tr>
+              ) : (
+                data.map((s) => {
+                  const { dia, hora } = fechaHora(s.fecha);
+                  const inc = s.monto - s.limite_actual;
+                  const pct = s.limite_actual > 0 ? (inc / s.limite_actual) * 100 : null;
+                  const solicitante = nombreVendedor(s.ruta);
+                  const est = ESTADO_INFO[s.estado];
+                  return (
                     <tr key={s.id} className="row-link" onClick={() => { if (!window.getSelection()?.toString()) setRevisarSolicitud(s); }}>
-                      <td className="num whitespace-nowrap font-semibold text-navy!">
-                        <button type="button" className="row-btn" onClick={() => setRevisarSolicitud(s)} aria-label={`Revisar solicitud ${s.codigo} de ${s.cliente}`}>
-                          {s.codigo}
-                        </button>
+                      <td className="min-w-72">
+                        <div className="flex items-center gap-3">
+                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mist text-royal" aria-hidden="true">
+                            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                              <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" strokeLinecap="round" />
+                            </svg>
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-bold leading-snug text-navy">{s.cliente}</p>
+                            <p className="num mt-0.5 text-xs text-ink-soft">
+                              Cód. {s.cod_cliente}{s.ruc ? ` · RUC ${s.ruc}` : ''}
+                            </p>
+                          </div>
+                        </div>
                       </td>
-                      <td className="num whitespace-nowrap text-ink-soft!">{s.ruta}</td>
-                      <td className="min-w-64 whitespace-normal break-words leading-snug">{s.cliente}</td>
-                      <td className="num whitespace-nowrap text-ink-soft!">{s.cod_cliente.replace(/[-\s]+$/g, '')}</td>
-                      <td className="num whitespace-nowrap text-right text-base font-semibold text-navy!">{formatMoney(s.monto)}</td>
-                      <td className="num whitespace-nowrap text-ink-soft!">{formatDate(s.fecha)}</td>
-                      <td className="num whitespace-nowrap text-right">{formatMoney(s.saldo_actual)}</td>
-                      <td className="num whitespace-nowrap text-right">{formatMoney(s.limite_actual)}</td>
-                      <td className="num whitespace-nowrap text-right">{formatMoney(s.disponible_actual)}</td>
                       <td className="whitespace-nowrap">
-                        <span className={`badge ${ESTADO_BADGE[s.estado] ?? 'badge-info'}`}>
-                          {s.estado}
+                        <p className="num font-bold text-navy">{s.codigo}</p>
+                        <p className="mt-0.5 text-xs text-ink-soft">{dia} · {hora}</p>
+                      </td>
+                      <td className="num whitespace-nowrap">C$ {money(s.limite_actual)}</td>
+                      <td className="whitespace-nowrap text-right">
+                        <p className="num text-base font-bold text-navy">C$ {money(s.monto)}</p>
+                        <p className={`num mt-0.5 text-xs font-semibold ${inc >= 0 ? 'text-success' : 'text-danger'}`}>
+                          {inc >= 0 ? '+' : '−'}C$ {money(Math.abs(inc))}
+                          {pct !== null && ` (${inc >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(1)}%)`}
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <p className="text-ink">{solicitante ?? s.ruta}</p>
+                        {solicitante && <p className="mt-0.5 text-xs font-bold uppercase tracking-wide text-ink-soft">{s.ruta}</p>}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <span className={`badge ${est?.clase ?? 'badge-info'} before:hidden`}>
+                          {est?.icono}
+                          {est?.label ?? s.estado}
                         </span>
                       </td>
+                      <td className="text-right">
+                        <button
+                          type="button"
+                          className="btn btn-line btn-sm min-h-9! min-w-9 px-0!"
+                          onClick={(e) => { e.stopPropagation(); setRevisarSolicitud(s); }}
+                          aria-label={`Ver detalle de la solicitud ${s.codigo} de ${s.cliente}`}
+                        >
+                          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                            <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </button>
+                      </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
 
-      <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} onChange={irAPagina} />
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          pageSize={20}
+          onChange={irAPagina}
+          siempre
+          flechas
+          unidad={total === 1 ? 'solicitud' : 'solicitudes'}
+          className="border-t border-line px-4 py-3 sm:px-5"
+        />
+      </div>
 
       {revisarSolicitud && (
         <SolicitudModal

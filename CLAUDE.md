@@ -35,6 +35,7 @@ There is no test suite or linter configured; `astro check` (run by `npm run buil
 
 ### API conventions
 - List endpoints (`api/recibos.ts`, `api/solicitudes.ts`) build a parameterized `WHERE` from query params (`page`, `fecha_desde`, `fecha_hasta`, `vendedor`, `buscar`/`estado`), page size 20, and with `?export=csv` return an **xlsx** file (SheetJS) of up to 10000 rows instead of JSON.
+- `api/solicitudes.ts` JSON pages add a clean client name and `ruc` per row via `lib/clientes.ts` `mapaNombreRuc()` / `nombreYRuc()` (Softland cache, falling back to parsing the stored text if SQL Server is down).
 - `api/*/check.ts` return `{ maxId, total }`; the table components poll these on an interval to detect new rows and refetch.
 - Attachments: `api/imagenes.ts` looks up filenames in `tbl_order_recibo_adjuntos` and returns MinIO presigned GET URLs (`lib/s3.ts`, objects under the `Recibos/` prefix, 24h expiry).
 - Push notifications: `PUT solicitudes/[id]` calls `lib/ntfy.ts` `notificarSolicitud()` (fire-and-forget, 5 s timeout, never throws) when the estado actually changes, only for vendedor rutas (`F` + digits, `esRutaVendedor()`; SAC, SUP, OTC, "Ruta Norte", ADMIN get no notification). It publishes to the ntfy topic `NTFY_TOPIC_PREFIX` + the solicitud's `ruta` lowercased (`gmv-f13`) with one write token (`NTFY_TOKEN`). Vendedores subscribe with their own ntfy tokens (stored in `db_preventa_umk.tbl_admin.token_notification`, not used by this app). Disabled when `NTFY_URL`/`NTFY_TOKEN` are unset.

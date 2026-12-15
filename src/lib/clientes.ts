@@ -95,6 +95,28 @@ export async function clientesSoftland(): Promise<ClienteSoftland[]> {
   return enVuelo;
 }
 
+/**
+ * Nombre limpio y RUC por código de cliente, para mostrar en listados (solicitudes, recibos).
+ * Usa la caché de Softland; si SQL Server no responde, devuelve un mapa vacío y se usa el texto
+ * guardado en MySQL (ver nombreYRuc).
+ */
+export async function mapaNombreRuc(): Promise<Map<string, { nombre: string; ruc: string | null }>> {
+  try {
+    return new Map((await clientesSoftland()).map((c) => [c.codigo, { nombre: c.nombre, ruc: c.ruc }]));
+  } catch (err) {
+    console.warn('[clientes] Softland no disponible para nombre/RUC:', err instanceof Error ? err.message : err);
+    return new Map();
+  }
+}
+
+/** Código normalizado, nombre y RUC: Softland primero; si no, el texto guardado ("01998 - FARMACIA X RUC 123"). */
+export function nombreYRuc(mapa: Map<string, { nombre: string; ruc: string | null }>, codCliente: string, guardado: string) {
+  const cod = normalizarCodigo(codCliente);
+  const sl = mapa.get(cod);
+  const propio = separarRuc(guardado.replace(/^\s*\d+\s*-\s*/, ''));
+  return { cod, nombre: sl?.nombre || propio.nombre, ruc: sl?.ruc ?? propio.ruc };
+}
+
 interface ResumenRow extends RowDataPacket {
   cod_cliente: string;
   total: number;

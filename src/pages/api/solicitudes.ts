@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { query } from '../../lib/db';
 import type { RowDataPacket } from 'mysql2/promise';
 import * as XLSX from 'xlsx';
-import { clientesSoftland, normalizarCodigo, separarRuc } from '../../lib/clientes';
+import { mapaNombreRuc, nombreYRuc } from '../../lib/clientes';
 
 interface SolicitudRow extends RowDataPacket {
   id: number;
@@ -143,22 +143,15 @@ export const GET: APIRoute = async ({ request, locals }) => {
   );
 
   // Nombre limpio y RUC desde Softland (caché de 5 min); si SQL Server no responde, se usa lo guardado
-  let porCodigo = new Map<string, { nombre: string; ruc: string | null }>();
-  try {
-    porCodigo = new Map((await clientesSoftland()).map((c) => [c.codigo, { nombre: c.nombre, ruc: c.ruc }]));
-  } catch (err) {
-    console.warn('[solicitudes] Softland no disponible para RUC:', err instanceof Error ? err.message : err);
-  }
+  const porCodigo = await mapaNombreRuc();
 
   return new Response(
     JSON.stringify({
       data: rows.map((r) => ({
         ...r,
         ...(() => {
-          const cod = normalizarCodigo(r.cod_cliente);
-          const sl = porCodigo.get(cod);
-          const propio = separarRuc(r.cliente);
-          return { cod_cliente: cod, cliente: sl?.nombre || propio.nombre, ruc: sl?.ruc ?? propio.ruc };
+          const c = nombreYRuc(porCodigo, r.cod_cliente, r.cliente);
+          return { cod_cliente: c.cod, cliente: c.nombre, ruc: c.ruc };
         })(),
         monto: Number(r.monto),
         saldo_actual: Number(r.saldo_actual ?? 0),

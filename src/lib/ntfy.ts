@@ -2,6 +2,7 @@ import { getEnv } from './env';
 
 /*
  * Notificaciones push con ntfy (https://ntfy.sh, servidor propio).
+ * Solo se avisa a vendedores (ruta F##); las solicitudes de SAC no generan aviso.
  * Cada vendedor está suscrito a su tema: NTFY_TOPIC_PREFIX + su ruta en minúsculas (gmv-f13).
  * La app publica con un solo token con permiso de escritura (NTFY_TOKEN); los vendedores
  * reciben con su propio usuario/token desde la app de ntfy.
@@ -17,11 +18,18 @@ interface AvisoSolicitud {
   estado: 'Aprobado' | 'Rechazado';
 }
 
-/** 'F13' → 'gmv-f13'. Solo caracteres válidos para un tema de ntfy. */
+/**
+ * Solo se notifica a vendedores: rutas F + dígitos (F13, F2606…).
+ * SAC (SAC01…), supervisores, OTC, "Ruta Norte", ADMIN, etc. no reciben aviso.
+ */
+export function esRutaVendedor(ruta: string): boolean {
+  return /^F\d{2,4}$/i.test(ruta.trim());
+}
+
+/** 'F13' → 'gmv-f13'. Null si la ruta no es de un vendedor. */
 export function temaDeRuta(ruta: string): string | null {
-  const r = ruta.trim().toLowerCase();
-  if (!/^[a-z0-9_-]{1,50}$/.test(r)) return null;
-  return `${getEnv('NTFY_TOPIC_PREFIX') || 'gmv-'}${r}`;
+  if (!esRutaVendedor(ruta)) return null;
+  return `${getEnv('NTFY_TOPIC_PREFIX') || 'gmv-'}${ruta.trim().toLowerCase()}`;
 }
 
 /** Avisa al vendedor que su solicitud fue aprobada o rechazada. Nunca lanza error. */
@@ -31,10 +39,7 @@ export async function notificarSolicitud({ ruta, cliente, codCliente, estado }: 
   if (!url || !token) return;
 
   const topic = temaDeRuta(ruta);
-  if (!topic) {
-    console.warn(`[ntfy] Ruta "${ruta}" no válida como tema; no se notificó`);
-    return;
-  }
+  if (!topic) return; // no es vendedor (SAC, etc.): sin aviso
 
   const aprobado = estado === 'Aprobado';
   const cod = codCliente.replace(/[-\s]+$/g, '').trim();

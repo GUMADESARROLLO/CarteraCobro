@@ -27,6 +27,7 @@ interface ReciboResponse {
   page: number;
   totalPages: number;
   total: number;
+  resumen?: { anulados: number; monto: number };
 }
 
 export default function RecibosTable() {
@@ -46,6 +47,7 @@ export default function RecibosTable() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  const [resumen, setResumen] = useState({ anulados: 0, monto: 0 });
   const [fechaDesde, setFechaDesde] = useState(fmt(firstOfMonth));
   const [fechaHasta, setFechaHasta] = useState(fmt(today));
   const [applied, setApplied] = useState(1);
@@ -94,6 +96,7 @@ export default function RecibosTable() {
     setData(json.data);
     setTotalPages(json.totalPages);
     setTotal(json.total);
+    setResumen(json.resumen ?? { anulados: 0, monto: 0 });
     setLoaded(true);
   }
 
@@ -264,6 +267,45 @@ export default function RecibosTable() {
             <svg className="h-4 w-4 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             Exportar
           </button>
+        </div>
+      </div>
+
+      {/* Indicadores del filtro aplicado (todas las páginas, no solo la visible) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-live="polite">
+        <div className="card flex items-center gap-3 px-4 py-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mist text-royal" aria-hidden="true">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" strokeLinejoin="round" /><path d="M9 8h6M9 12h6" strokeLinecap="round" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-ink-soft">Recibos encontrados</p>
+            {loaded ? (
+              <p className="num text-xl font-bold leading-tight text-navy">
+                {total.toLocaleString('es-NI')}
+                {resumen.anulados > 0 && (
+                  <span className="ml-2 text-xs font-semibold text-danger">{resumen.anulados.toLocaleString('es-NI')} {resumen.anulados === 1 ? 'anulado' : 'anulados'}</span>
+                )}
+              </p>
+            ) : <div className="skeleton mt-1 h-6 w-20" />}
+          </div>
+        </div>
+        <div className="card flex items-center gap-3 px-4 py-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-success-soft text-success" aria-hidden="true">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 9.5v5M18 9.5v5" strokeLinecap="round" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-ink-soft">
+              Total recibido{resumen.anulados > 0 && <span className="font-normal"> · sin anulados</span>}
+            </p>
+            {loaded ? (
+              <p className="num text-xl font-bold leading-tight text-navy">
+                C$ {resumen.monto.toLocaleString('es-NI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            ) : <div className="skeleton mt-1 h-6 w-32" />}
+          </div>
         </div>
       </div>
 

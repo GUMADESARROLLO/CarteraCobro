@@ -71,8 +71,16 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const ordenCol = ORDEN_COLUMNAS[url.searchParams.get('orden') ?? ''] ?? ORDEN_COLUMNAS.recibo;
   const ordenDir = url.searchParams.get('dir') === 'asc' ? 'ASC' : 'DESC';
 
-  const countRows = await query<RowDataPacket[]>(`SELECT COUNT(*) as total FROM tbl_order_recibo ${where}`, params);
+  // Conteo + indicadores en la misma pasada. El monto no suma los anulados (status 4): ese dinero no entró.
+  const countRows = await query<RowDataPacket[]>(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(status = '4'), 0) AS anulados,
+            COALESCE(SUM(CASE WHEN status <> '4' THEN ${ORDEN_COLUMNAS.total} END), 0) AS monto
+     FROM tbl_order_recibo ${where}`,
+    params
+  );
   const total = Number(countRows[0].total);
+  const resumen = { anulados: Number(countRows[0].anulados), monto: Number(countRows[0].monto) };
   const offset = (page - 1) * limit;
   const totalPages = Math.ceil(total / limit);
 
@@ -85,7 +93,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   return new Response(
     JSON.stringify({
       data: rows.map((r) => ({ ...r })),
-      page, totalPages, total,
+      page, totalPages, total, resumen,
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } }
   );

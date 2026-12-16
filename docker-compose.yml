@@ -20,6 +20,7 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-minioadmin}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
       AWS_BUCKET: ${AWS_BUCKET:-cartera_cobro}
+      AWS_RECIBOS_PREFIX: ${AWS_RECIBOS_PREFIX:-Adjuntos-Recibos}
       AWS_ENDPOINT: ${AWS_ENDPOINT:-http://minio:9000}
 
       DB_SQLSRV_HOST: ${DB_SQLSRV_HOST:-localhost}

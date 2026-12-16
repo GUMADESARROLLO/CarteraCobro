@@ -27,6 +27,7 @@ export interface ClienteFila {
   telefono2: string | null;
   solicitudes: { total: number; aprobadas: number; pendientes: number; rechazadas: number; montoAprobado: number; ultima: string | null };
   descuentoCancelacion: number | null;
+  excepcionVencidas?: boolean;
 }
 
 
@@ -255,6 +256,9 @@ export default function ClientesTable({ role }: { role: string }) {
                         {c.descuentoCancelacion != null
                           ? <span className="badge badge-ok">{c.descuentoCancelacion}%</span>
                           : <span className="text-sm text-ink-soft">Sin asignar</span>}
+                        {c.excepcionVencidas && (
+                          <span className="badge badge-pending ml-1.5" title="Excepción: el descuento aplica también en facturas vencidas">También vencidas</span>
+                        )}
                       </td>
                     </tr>
                   ))

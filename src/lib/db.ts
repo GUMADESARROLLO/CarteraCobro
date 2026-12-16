@@ -85,6 +85,18 @@ export async function initDatabase(): Promise<void> {
       INDEX \`idx_tipo_cliente_vigencia\` (\`tipo\`, \`cod_cliente\`, \`vigente_desde\`)
     ) ENGINE=InnoDB
   `);
+  // Clientes con excepción a la regla de vencimientos: su descuento por cancelación se respeta
+  // también en facturas ya vencidas. Estar en la tabla = tener la excepción.
+  await query(`
+    CREATE TABLE IF NOT EXISTS \`descuentos_excepciones\` (
+      \`cod_cliente\` varchar(20) NOT NULL,
+      \`nota\` varchar(255) NULL,
+      \`created_by\` int(11) NULL,
+      \`created_at\` datetime DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`cod_cliente\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
   // Valor inicial del descuento de contado global (10%), solo si aún no existe ninguno
   await query(`
     INSERT INTO \`descuentos\` (tipo, cod_cliente, porcentaje, vigente_desde, nota)

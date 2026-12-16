@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import Swal from 'sweetalert2';
 import { addToast } from './Toast';
 import { FechaPicker } from './DatePickers';
@@ -30,6 +30,8 @@ interface Props {
   opciones?: readonly number[];
   /** Tarjeta compacta (ficha del cliente): valor + selector, sin textos de ayuda ni formulario. */
   compacto?: boolean;
+  /** Contenido extra al pie de la tarjeta compacta (p. ej. la excepción de vencidas) */
+  extra?: ReactNode;
 }
 
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Managua' });
@@ -47,7 +49,7 @@ const diaAntes = (ymd: string) => {
  * Un cambio nunca reemplaza al anterior: se registra con su fecha "vigente desde" (hoy o futura),
  * así lo ya ocurrido conserva el porcentaje que tenía.
  */
-export default function DescuentoPanel({ titulo, ayuda, tipo, codigo, estado, puedeEditar, onCambio, opciones, compacto }: Props) {
+export default function DescuentoPanel({ titulo, ayuda, tipo, codigo, estado, puedeEditar, onCambio, opciones, compacto, extra }: Props) {
   const id = useId();
   const [editando, setEditando] = useState(false);
   const [verHistorial, setVerHistorial] = useState(false);
@@ -192,6 +194,7 @@ export default function DescuentoPanel({ titulo, ayuda, tipo, codigo, estado, pu
             Pasa a <span className="num font-semibold">{pct(programado.porcentaje)}</span> el <span className="num">{fechaCorta(programado.vigenteDesde)}</span>
           </p>
         )}
+        {extra}
         {listaHistorial}
       </div>
     );

@@ -4,6 +4,8 @@ import DescuentoPanel, { type EstadoDescuento } from './DescuentoPanel';
 import { dinero } from '../lib/formato';
 import { RangoFechas } from './DatePickers';
 import Pagination from './Pagination';
+import Swal from 'sweetalert2';
+import { addToast } from './Toast';
 import SortableTh, { type Orden } from './SortableTh';
 
 const POR_PAGINA = 10;
@@ -26,6 +28,7 @@ interface Ficha {
   cliente: ClienteFila;
   descuentos: { contado: EstadoDescuento; cancelacion: EstadoDescuento };
   opcionesCancelacion?: number[];
+  excepcionVencidas?: { nota: string | null; creadoPor: string | null; creadoEl: string | null } | null;
   solicitudes: Incremento[];
   totalSinFiltro: number;
 }
@@ -111,7 +114,42 @@ export default function ClienteModal({ codigo, resumen, puedeEditar, onClose, on
     onDescuentoCambiado();
   }
 
+  // Excepción a la regla de vencimientos: el descuento por cancelación aplica también en facturas vencidas
+  const [guardandoExc, setGuardandoExc] = useState(false);
+  async function cambiarExcepcion(activar: boolean) {
+    const r = await Swal.fire({
+      title: activar ? '¿Aplicar descuento en facturas vencidas?' : '¿Quitar la excepción?',
+      html: activar
+        ? 'El descuento por cancelación de este cliente se respetará también en facturas ya vencidas.'
+        : 'El cliente vuelve a la regla normal: sin descuento en facturas vencidas.',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: activar ? 'Sí, aplicar' : 'Sí, quitar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: 'var(--band-bg)',
+      cancelButtonColor: '#4a5878',
+      ...(activar ? { input: 'text' as const, inputPlaceholder: 'Nota (opcional)' } : {}),
+    });
+    if (!r.isConfirmed) return;
+    setGuardandoExc(true);
+    try {
+      const res = await fetch(`/api/clientes/${encodeURIComponent(codigo)}/excepcion`, {
+        method: activar ? 'PUT' : 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: activar ? JSON.stringify({ nota: r.value || null }) : undefined,
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Error al guardar');
+      addToast(activar ? 'Excepción aplicada: descuento también en vencidas' : 'Excepción quitada', 'success');
+      descuentoCambiado();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Error al guardar', 'error');
+    } finally {
+      setGuardandoExc(false);
+    }
+  }
+
   const c = ficha?.cliente ?? resumen;
+  const exc = ficha?.excepcionVencidas ?? null;
   const incrementos = ficha?.solicitudes ?? [];
   const aprobados = incrementos.filter((s) => s.estado === 'Aprobado');
 
@@ -192,6 +230,24 @@ export default function ClienteModal({ codigo, resumen, puedeEditar, onClose, on
               opciones={ficha?.opcionesCancelacion ?? [5, 10]}
               puedeEditar={puedeEditar}
               onCambio={descuentoCambiado}
+              extra={ficha && (
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
+                  <p className="min-w-0 text-xs text-ink-soft" title={exc ? [exc.creadoPor && `Por ${exc.creadoPor}`, exc.creadoEl && `el ${exc.creadoEl.split('-').reverse().join('/')}`, exc.nota].filter(Boolean).join(' · ') : undefined}>
+                    {exc
+                      ? <span className="font-semibold text-warning">También en facturas vencidas</span>
+                      : 'No aplica en facturas vencidas'}
+                    {exc?.nota && <span className="block truncate">{exc.nota}</span>}
+                  </p>
+                  {puedeEditar && (
+                    <button type="button" role="switch" aria-checked={!!exc} disabled={guardandoExc}
+                      aria-label="Aplicar descuento en facturas vencidas"
+                      onClick={() => cambiarExcepcion(!exc)}
+                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50 ${exc ? 'bg-royal' : 'bg-silver'}`}>
+                      <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${exc ? 'translate-x-5' : ''}`} />
+                    </button>
+                  )}
+                </div>
+              )}
             />
           </section>
 

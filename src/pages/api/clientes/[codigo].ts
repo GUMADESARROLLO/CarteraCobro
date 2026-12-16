@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import type { RowDataPacket } from 'mysql2/promise';
 import { query } from '../../../lib/db';
 import { clientesSoftland, normalizarCodigo } from '../../../lib/clientes';
-import { estado, historialCancelacion, historialContado, OPCIONES_CANCELACION } from '../../../lib/descuentos';
+import { estado, excepcionDe, historialCancelacion, historialContado, OPCIONES_CANCELACION } from '../../../lib/descuentos';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -37,7 +37,7 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
   if (esFecha(desde)) { where.push('fecha >= ?'); args.push(desde); }
   if (esFecha(hasta)) { where.push('fecha < DATE_ADD(?, INTERVAL 1 DAY)'); args.push(hasta); }
 
-  const [solicitudes, totalRows, contado, cancelacion] = await Promise.all([
+  const [solicitudes, totalRows, contado, cancelacion, excepcion] = await Promise.all([
     query<RowDataPacket[]>(
       `SELECT id, codigo, ruta, monto, fecha, estado, motivo, resolucion, saldo_actual, limite_actual, disponible_actual
        FROM solicitudes WHERE ${where.join(' AND ')}
@@ -47,11 +47,13 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
     query<RowDataPacket[]>('SELECT COUNT(*) AS n FROM solicitudes WHERE cod_cliente = ? OR cod_cliente LIKE ?', [codigo, `${codigo} %`]),
     historialContado(),
     historialCancelacion(codigo),
+    excepcionDe(codigo),
   ]);
 
   const cancel = estado(cancelacion);
   return json({
-    cliente: { ...cliente, descuentoCancelacion: cancel.vigente?.porcentaje ?? null },
+    cliente: { ...cliente, descuentoCancelacion: cancel.vigente?.porcentaje ?? null, excepcionVencidas: !!excepcion },
+    excepcionVencidas: excepcion,
     descuentos: { contado: estado(contado), cancelacion: cancel },
     opcionesCancelacion: OPCIONES_CANCELACION,
     solicitudes: solicitudes.map((s) => ({

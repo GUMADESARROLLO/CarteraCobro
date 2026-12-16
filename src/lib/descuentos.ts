@@ -82,6 +82,30 @@ export async function cancelacionVigentePorCliente(): Promise<Map<string, number
   return mapa;
 }
 
+/** Códigos con excepción a la regla de vencimientos (descuento por cancelación también en facturas vencidas). */
+export async function excepcionesVencidas(): Promise<Set<string>> {
+  const rows = await query<RowDataPacket[]>('SELECT cod_cliente FROM descuentos_excepciones');
+  return new Set(rows.map((r) => String(r.cod_cliente).trim()));
+}
+
+export interface ExcepcionVencidas {
+  nota: string | null;
+  creadoPor: string | null;
+  creadoEl: string | null;
+}
+
+/** Excepción de un cliente (null si no la tiene), con quién y cuándo la registró. */
+export async function excepcionDe(codigo: string): Promise<ExcepcionVencidas | null> {
+  const rows = await query<RowDataPacket[]>(
+    `SELECT e.nota, u.name AS creado_por, DATE_FORMAT(e.created_at, '%Y-%m-%d') AS creado_el
+     FROM descuentos_excepciones e LEFT JOIN users_cartera u ON u.id = e.created_by
+     WHERE e.cod_cliente = ?`,
+    [codigo],
+  );
+  const r = rows[0];
+  return r ? { nota: r.nota ?? null, creadoPor: r.creado_por ?? null, creadoEl: r.creado_el ?? null } : null;
+}
+
 /** Resumen para mostrar: vigente hoy y el próximo cambio programado, si lo hay. */
 export function estado(historial: Vigencia[]) {
   const hoy = hoyManagua();

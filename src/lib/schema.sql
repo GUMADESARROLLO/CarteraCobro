@@ -41,3 +41,13 @@ CREATE TABLE IF NOT EXISTS `descuentos` (
 INSERT INTO `descuentos` (tipo, cod_cliente, porcentaje, vigente_desde, nota)
 SELECT 'contado', NULL, 10, '2000-01-01', 'Valor inicial' FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `descuentos` WHERE tipo = 'contado' AND cod_cliente IS NULL);
+
+-- Excepciones a la regla de vencimiento: el descuento de cancelación de estos clientes también se
+-- aplica a facturas ya vencidas. Una fila = la excepción. Lo aplica el sistema que factura.
+CREATE TABLE IF NOT EXISTS `descuentos_excepciones` (
+  `cod_cliente` varchar(20) NOT NULL,
+  `nota` varchar(255) NULL,
+  `created_by` int(11) NULL,
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`cod_cliente`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -33,6 +33,8 @@ export interface ResumenSolicitudes {
 export type Cliente = ClienteSoftland & {
   solicitudes: ResumenSolicitudes;
   descuentoCancelacion: number | null;
+  /** Excepción a la regla de vencimientos: el descuento por cancelación aplica también en facturas vencidas */
+  excepcionVencidas: boolean;
 };
 
 /** Códigos de cliente sin guiones ni espacios al final (en MySQL a veces vienen como "02776 -"). */

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { clientesSoftland, resumenSolicitudes, SIN_SOLICITUDES, type Cliente } from '../../lib/clientes';
-import { cancelacionVigentePorCliente } from '../../lib/descuentos';
+import { cancelacionVigentePorCliente, excepcionesVencidas } from '../../lib/descuentos';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -47,12 +47,13 @@ export const GET: APIRoute = async ({ request, locals }) => {
   } catch {
     return json({ error: 'No se pudo consultar los clientes en Softland' }, 502);
   }
-  const [resumen, descuentos] = await Promise.all([resumenSolicitudes(), cancelacionVigentePorCliente()]);
+  const [resumen, descuentos, excepciones] = await Promise.all([resumenSolicitudes(), cancelacionVigentePorCliente(), excepcionesVencidas()]);
 
   const clientes: Cliente[] = base.map((c) => ({
     ...c,
     solicitudes: resumen.get(c.codigo) ?? SIN_SOLICITUDES,
     descuentoCancelacion: descuentos.get(c.codigo) ?? null,
+    excepcionVencidas: excepciones.has(c.codigo),
   }));
 
   // Búsqueda y vendedor primero; los contadores de cada segmento se calculan sobre ese resultado

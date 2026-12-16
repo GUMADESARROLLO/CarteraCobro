@@ -5,9 +5,6 @@ if (!user) {
   return Astro.redirect('/login');
 }
 
-if (user.role === 'Admin') {
-  return Astro.redirect('/admin/users');
-}
-
+// Todos los roles (Admin y Cartera) entran a Solicitudes después del login
 return Astro.redirect('/cartera/solicitudes');
 ---

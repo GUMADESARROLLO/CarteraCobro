@@ -1,0 +1,4 @@
+{
+  "ignoreRules": ["tracked-caps-label", "heavy-weight"],
+  "ignorePaths": []
+}

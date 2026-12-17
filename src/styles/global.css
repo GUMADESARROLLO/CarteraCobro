@@ -209,7 +209,7 @@ html[data-theme="dark"] {
   .btn-primary {
     background: var(--color-cyan);
     color: #1b2766;
-    box-shadow: 0 12px 28px -16px rgb(41 182 232 / 0.9), inset 0 -2px 0 rgb(10 118 168 / 0.3);
+    box-shadow: inset 0 -2px 0 rgb(10 118 168 / 0.3);
   }
   .btn-primary:hover:not(:disabled) { background: var(--btn-primary-hover); }
   .btn-royal { background: var(--btn-royal-bg); color: #fff; }
@@ -298,7 +298,6 @@ html[data-theme="dark"] {
     letter-spacing: 0.02em;
     white-space: nowrap;
   }
-  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .badge-pending { background: var(--color-warning-soft); color: var(--color-warning); }
   .badge-ok { background: var(--color-success-soft); color: var(--color-success); }
   .badge-bad { background: var(--color-danger-soft); color: var(--color-danger); }

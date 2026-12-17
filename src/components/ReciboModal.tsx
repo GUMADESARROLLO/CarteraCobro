@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import ErrorCarga from './ErrorCarga';
 
 interface Recibo {
   id: number;
@@ -42,6 +43,16 @@ function parseItems(orderList: string): Record<string, string>[] {
   }
 }
 
+/**
+ * Fecha de subida del adjunto, sacada del nombre ("22019 - 1680011381-14814.png": segundos Unix).
+ * Los adjuntos se ligan solo por número de recibo y ese número se repite entre rutas, así que un
+ * adjunto anterior a la fecha del recibo casi seguro es de otro recibo con el mismo número.
+ */
+function fechaAdjunto(nombre: string): Date | null {
+  const m = nombre.match(/(\d{10})-\d+\.\w+$/);
+  return m ? new Date(Number(m[1]) * 1000) : null;
+}
+
 function fmtMoney(val: string) {
   const num = parseFloat(val.replace(/,/g, ''));
   return isNaN(num) ? val : `C$ ${formatCurrency(num)}`;
@@ -53,18 +64,39 @@ export default function ReciboModal({ recibo, onClose }: Props) {
   const [imgIndex, setImgIndex] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [lightbox, setLightbox] = useState(false);
+  const [errorImagenes, setErrorImagenes] = useState(false);
+  // Índices de imágenes cuya URL no cargó (archivo inexistente o enlace vencido)
+  const [rotas, setRotas] = useState<Set<number>>(new Set());
+  const closeRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  const cargarImagenes = useCallback(() => {
     setCargando(true);
+    setErrorImagenes(false);
+    setRotas(new Set());
     fetch(`/api/imagenes?id_recibo=${encodeURIComponent(recibo.recibo)}`)
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then(data => {
         setImagenes(data.imagenes || []);
         setImgIndex(0);
       })
-      .catch(() => setImagenes([]))
+      // Antes una falla se mostraba como "Sin imágenes"
+      .catch(() => { setImagenes([]); setErrorImagenes(true); })
       .finally(() => setCargando(false));
   }, [recibo.recibo]);
+
+  useEffect(() => { cargarImagenes(); }, [cargarImagenes]);
+
+  // Foco al botón Cerrar al abrir y de vuelta al botón que abrió el recibo al cerrar
+  useEffect(() => {
+    const prevFocus = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    return () => prevFocus?.focus?.();
+  }, []);
+
+  const actual = imagenes[imgIndex];
+  const fechaImg = actual ? fechaAdjunto(actual.name) : null;
+  const fechaRecibo = new Date(recibo.fecha_recibo);
+  const adjuntoAnterior = !!fechaImg && !isNaN(fechaRecibo.getTime()) && fechaImg.getTime() < fechaRecibo.getTime() - 24 * 60 * 60 * 1000;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -92,7 +124,7 @@ export default function ReciboModal({ recibo, onClose }: Props) {
             <p className="eyebrow mb-1">Recibo</p>
             <h2 id={titleId} className="num text-[28px] font-bold leading-none text-royal">{recibo.recibo}</h2>
           </div>
-          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Cerrar">
+          <button ref={closeRef} type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Cerrar">
             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round"/></svg>
           </button>
         </div>
@@ -174,6 +206,10 @@ export default function ReciboModal({ recibo, onClose }: Props) {
                     <div className="spinner h-8! w-8!" aria-hidden="true"></div>
                     <span className="sr-only">Cargando imágenes…</span>
                   </div>
+                ) : errorImagenes ? (
+                  <div className="flex items-center justify-center p-4" style={{ minHeight: 300 }}>
+                    <ErrorCarga variante="plano" mensaje="No se pudieron cargar las imágenes del recibo." onReintentar={cargarImagenes} />
+                  </div>
                 ) : imagenes.length === 0 ? (
                   <div className="flex flex-col items-center justify-center gap-2 text-sm text-ink-soft" style={{ height: 300 }}>
                     <svg className="h-8 w-8 text-silver" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -182,18 +218,28 @@ export default function ReciboModal({ recibo, onClose }: Props) {
                 ) : (
                   <div className="flex flex-col" style={{ height: 400 }}>
                     <div className="relative flex min-h-0 flex-1 items-center justify-center bg-mist">
-                      <button
-                        type="button"
-                        onClick={() => setLightbox(true)}
-                        className="flex h-full w-full cursor-zoom-in items-center justify-center"
-                        aria-label={`Ampliar imagen ${imgIndex + 1} de ${imagenes.length}`}
-                      >
-                        <img
-                          src={imagenes[imgIndex].url}
-                          alt={imagenes[imgIndex].name}
-                          className="max-h-full max-w-full object-contain"
-                        />
-                      </button>
+                      {rotas.has(imgIndex) ? (
+                        <div className="flex flex-col items-center gap-2 px-6 text-center text-sm text-ink-soft" role="alert">
+                          <svg className="h-8 w-8 text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 4l18 16" strokeLinecap="round" /></svg>
+                          <p className="font-semibold text-ink">No se pudo mostrar esta imagen.</p>
+                          <p>El archivo no está en el almacenamiento o el enlace venció.</p>
+                          <button type="button" onClick={cargarImagenes} className="btn btn-line btn-sm mt-1">Reintentar</button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setLightbox(true)}
+                          className="flex h-full w-full cursor-zoom-in items-center justify-center"
+                          aria-label={`Ampliar imagen ${imgIndex + 1} de ${imagenes.length}`}
+                        >
+                          <img
+                            src={actual.url}
+                            alt={actual.name}
+                            onError={() => setRotas(prev => new Set(prev).add(imgIndex))}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </button>
+                      )}
                       {imagenes.length > 1 && (
                         <>
                           <button
@@ -215,6 +261,11 @@ export default function ReciboModal({ recibo, onClose }: Props) {
                         </>
                       )}
                     </div>
+                    {adjuntoAnterior && fechaImg && (
+                      <p className="border-t border-line bg-warning-soft px-3 py-2 text-xs font-medium text-ink" role="note">
+                        Esta imagen se subió el <span className="num text-[13px] font-semibold">{formatDate(fechaImg.toISOString())}</span>, antes que el recibo. Puede ser de otro recibo con el mismo número en otra ruta.
+                      </p>
+                    )}
                     <div className="flex items-center justify-between border-t border-line bg-paper px-3 py-2">
                       <span className="truncate text-xs text-ink-soft">{imagenes[imgIndex].name}</span>
                       <span className="num ml-2 shrink-0 text-sm font-semibold text-royal">{imgIndex + 1} / {imagenes.length}</span>
@@ -230,7 +281,7 @@ export default function ReciboModal({ recibo, onClose }: Props) {
           <button type="button" onClick={onClose} className="btn btn-line">Cerrar</button>
         </div>
       </div>
-      {lightbox && (
+      {lightbox && !rotas.has(imgIndex) && (
         <div
           className="fixed inset-0 z-[60] flex cursor-zoom-out items-center justify-center bg-[#1b2766]/95 dark:bg-[#03061a]/95 p-4 [animation:fade-only_200ms_ease_both]"
           onClick={() => setLightbox(false)}

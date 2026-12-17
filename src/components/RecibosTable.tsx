@@ -5,6 +5,7 @@ import { RangoFechas } from './DatePickers';
 import SortableTh, { type Orden } from './SortableTh';
 import { usePaginaCache } from '../lib/usePaginaCache';
 import ToastContainer, { addToast } from './Toast';
+import ErrorCarga from './ErrorCarga';
 import ReciboModal from './ReciboModal';
 import ReciboPrintModal from './ReciboPrintModal';
 import RecibosExportModal from './RecibosExportModal';
@@ -41,6 +42,7 @@ export default function RecibosTable() {
   const [data, setData] = useState<Recibo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(false);
   const [orden, setOrden] = useState<Orden>({ col: 'recibo', dir: 'desc' });
   const ordenRef = useRef(orden);
   ordenRef.current = orden;
@@ -56,6 +58,7 @@ export default function RecibosTable() {
   const [showExport, setShowExport] = useState(false);
   const [preparandoImpresion, setPreparandoImpresion] = useState(false);
   const [vendedores, setVendedores] = useState<{ VENDEDOR: string; NOMBRE: string }[]>([]);
+  const [vendedoresError, setVendedoresError] = useState(false);
   const [vendedorSel, setVendedorSel] = useState('');
   const [buscar, setBuscar] = useState('');
   const [detallesOpen, setDetallesOpen] = useState<Set<number>>(new Set());
@@ -98,6 +101,7 @@ export default function RecibosTable() {
     setTotal(json.total);
     setResumen(json.resumen ?? { anulados: 0, monto: 0 });
     setLoaded(true);
+    setError(false);
   }
 
   // Como DataTables en modo servidor: la tabla se queda en pantalla mientras llega la página,
@@ -120,7 +124,8 @@ export default function RecibosTable() {
         if (id !== reqRef.current) return;
         aplicar(json);
       } catch {
-        if (id === reqRef.current) addToast('Error al cargar recibos', 'error');
+        // Sin esto quedaban en pantalla los recibos y totales del filtro anterior
+        if (id === reqRef.current) setError(true);
         return;
       } finally {
         if (id === reqRef.current) setLoading(false);
@@ -136,7 +141,10 @@ export default function RecibosTable() {
   fetchRef.current = fetchData;
 
   useEffect(() => {
-    fetch('/api/vendedores').then(r => r.ok ? r.json() : { vendedores: [] }).then(j => setVendedores(j.vendedores ?? [])).catch(() => {});
+    fetch('/api/vendedores')
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(j => setVendedores(j.vendedores ?? []))
+      .catch(() => setVendedoresError(true));
   }, []);
 
   // Si hay recibos nuevos, se descarta la caché y se recarga la página actual sin atenuar la tabla
@@ -246,6 +254,7 @@ export default function RecibosTable() {
               className="input w-48"
             >
               <option value="">Todos</option>
+              {vendedoresError && <option disabled>No se pudo cargar la lista</option>}
               {vendedores.map((v) => <option key={v.VENDEDOR} value={v.VENDEDOR}>{v.VENDEDOR} - {v.NOMBRE}</option>)}
             </select>
           </div>
@@ -272,16 +281,11 @@ export default function RecibosTable() {
 
       {/* Indicadores del filtro aplicado (todas las páginas, no solo la visible) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-live="polite">
-        <div className="card flex items-center gap-3 px-4 py-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mist text-royal" aria-hidden="true">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" strokeLinejoin="round" /><path d="M9 8h6M9 12h6" strokeLinecap="round" />
-            </svg>
-          </span>
+        <div className="card px-5 py-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-ink-soft">Recibos encontrados</p>
-            {loaded ? (
-              <p className="num text-xl font-bold leading-tight text-navy">
+            {error ? <p className="num text-2xl font-bold leading-tight text-silver">—</p> : loaded ? (
+              <p className="num text-2xl font-bold leading-tight text-navy">
                 {total.toLocaleString('es-NI')}
                 {resumen.anulados > 0 && (
                   <span className="ml-2 text-xs font-semibold text-danger">{resumen.anulados.toLocaleString('es-NI')} {resumen.anulados === 1 ? 'anulado' : 'anulados'}</span>
@@ -290,18 +294,13 @@ export default function RecibosTable() {
             ) : <div className="skeleton mt-1 h-6 w-20" />}
           </div>
         </div>
-        <div className="card flex items-center gap-3 px-4 py-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-success-soft text-success" aria-hidden="true">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 9.5v5M18 9.5v5" strokeLinecap="round" />
-            </svg>
-          </span>
+        <div className="card px-5 py-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-ink-soft">
-              Total recibido{resumen.anulados > 0 && <span className="font-normal"> · sin anulados</span>}
+              Total recibido{resumen.anulados > 0 && !error && <span className="font-normal"> · sin anulados</span>}
             </p>
-            {loaded ? (
-              <p className="num text-xl font-bold leading-tight text-navy">
+            {error ? <p className="num text-2xl font-bold leading-tight text-silver">—</p> : loaded ? (
+              <p className="num text-2xl font-bold leading-tight text-navy">
                 C$ {resumen.monto.toLocaleString('es-NI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             ) : <div className="skeleton mt-1 h-6 w-32" />}
@@ -309,7 +308,9 @@ export default function RecibosTable() {
         </div>
       </div>
 
-      {!loaded ? (
+      {error ? (
+        <ErrorCarga mensaje="No se pudieron cargar los recibos." onReintentar={() => { cache.limpiar(); fetchData(); }} />
+      ) : !loaded ? (
         <SkeletonTable columns={7} rows={10} />
       ) : (
         <div className="card relative overflow-hidden" aria-busy={loading}>
@@ -424,7 +425,7 @@ export default function RecibosTable() {
         </div>
       )}
 
-      <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} onChange={irAPagina} />
+      {!error && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} onChange={irAPagina} />}
 
       {showExport && (
         <RecibosExportModal

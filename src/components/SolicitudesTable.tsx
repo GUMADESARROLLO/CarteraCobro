@@ -5,6 +5,7 @@ import { RangoFechas } from './DatePickers';
 import SortableTh, { type Orden } from './SortableTh';
 import { usePaginaCache, HttpError } from '../lib/usePaginaCache';
 import ToastContainer, { addToast } from './Toast';
+import ErrorCarga from './ErrorCarga';
 import SolicitudModal from './SolicitudModal';
 
 interface Solicitud {
@@ -64,6 +65,7 @@ export default function SolicitudesTable() {
   const [data, setData] = useState<Solicitud[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [orden, setOrden] = useState<Orden>({ col: 'fecha', dir: 'desc' });
   const ordenRef = useRef(orden);
   ordenRef.current = orden;
@@ -77,6 +79,7 @@ export default function SolicitudesTable() {
   const [applied, setApplied] = useState(1);
   const [revisarSolicitud, setRevisarSolicitud] = useState<Solicitud | null>(null);
   const [vendedores, setVendedores] = useState<{ VENDEDOR: string; NOMBRE: string }[]>([]);
+  const [vendedoresError, setVendedoresError] = useState(false);
   const [vendedorSel, setVendedorSel] = useState('');
 
   const estadoRef = useRef(estado);
@@ -120,6 +123,7 @@ export default function SolicitudesTable() {
     setTotalPages(json.totalPages);
     setTotal(json.total);
     setLoaded(true);
+    setError(null);
   }
 
   // Como DataTables en modo servidor: la tabla se queda en pantalla mientras llega la página,
@@ -143,8 +147,8 @@ export default function SolicitudesTable() {
         aplicar(json);
       } catch (err) {
         if (id !== reqRef.current) return;
-        if (err instanceof HttpError && err.status === 403) addToast('No tiene permisos para ver solicitudes', 'error');
-        else addToast('Error al cargar solicitudes', 'error');
+        // Sin esto quedaban en pantalla las solicitudes del filtro anterior
+        setError(err instanceof HttpError && err.status === 403 ? 'No tiene permisos para ver solicitudes.' : 'No se pudieron cargar las solicitudes.');
         return;
       } finally {
         if (id === reqRef.current) setLoading(false);
@@ -181,9 +185,9 @@ export default function SolicitudesTable() {
 
   useEffect(() => {
     fetch('/api/vendedores')
-      .then(r => r.ok ? r.json() : { vendedores: [] })
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then(j => setVendedores(j.vendedores ?? []))
-      .catch(() => {});
+      .catch(() => setVendedoresError(true));
   }, []);
 
   function handleFilter() {
@@ -335,6 +339,7 @@ export default function SolicitudesTable() {
               <label htmlFor="sol-vendedor" className="field-label">Solicitante</label>
               <select id="sol-vendedor" value={vendedorSel} onChange={(e) => setVendedorSel(e.target.value)} className="input w-full truncate">
                 <option value="">Todos los usuarios</option>
+                {vendedoresError && <option disabled>No se pudo cargar la lista</option>}
                 {vendedores.map((v) => (
                   <option key={v.VENDEDOR} value={v.VENDEDOR}>{v.VENDEDOR} - {v.NOMBRE}</option>
                 ))}
@@ -379,7 +384,13 @@ export default function SolicitudesTable() {
               </tr>
             </thead>
             <tbody>
-              {!loaded ? (
+              {error ? (
+                <tr>
+                  <td colSpan={7} className="p-0!">
+                    <ErrorCarga variante="plano" mensaje={error} detalle={error.includes('permisos') ? 'Pide acceso a un administrador.' : undefined} onReintentar={() => { cache.limpiar(); fetchData(); }} />
+                  </td>
+                </tr>
+              ) : !loaded ? (
                 Array.from({ length: 8 }).map((_, r) => (
                   <tr key={r} aria-hidden="true">
                     {Array.from({ length: 7 }).map((_, c) => (
@@ -404,11 +415,6 @@ export default function SolicitudesTable() {
                     <tr key={s.id} className="row-link" onClick={() => { if (!window.getSelection()?.toString()) setRevisarSolicitud(s); }}>
                       <td className="min-w-72">
                         <div className="flex items-center gap-3">
-                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mist text-royal" aria-hidden="true">
-                            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                              <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" strokeLinecap="round" />
-                            </svg>
-                          </span>
                           <div className="min-w-0">
                             <p className="font-bold leading-snug text-navy">{s.cliente}</p>
                             <p className="num mt-0.5 text-xs text-ink-soft">
@@ -434,7 +440,7 @@ export default function SolicitudesTable() {
                         {solicitante && <p className="mt-0.5 text-xs font-bold uppercase tracking-wide text-ink-soft">{s.ruta}</p>}
                       </td>
                       <td className="whitespace-nowrap">
-                        <span className={`badge ${est?.clase ?? 'badge-info'} before:hidden`}>
+                        <span className={`badge ${est?.clase ?? 'badge-info'}`}>
                           {est?.icono}
                           {est?.label ?? s.estado}
                         </span>
@@ -459,7 +465,7 @@ export default function SolicitudesTable() {
           </table>
         </div>
 
-        <Pagination
+        {!error && <Pagination
           page={page}
           totalPages={totalPages}
           total={total}
@@ -469,7 +475,7 @@ export default function SolicitudesTable() {
           flechas
           unidad={total === 1 ? 'solicitud' : 'solicitudes'}
           className="border-t border-line px-4 py-3 sm:px-5"
-        />
+        />}
       </div>
 
       {revisarSolicitud && (

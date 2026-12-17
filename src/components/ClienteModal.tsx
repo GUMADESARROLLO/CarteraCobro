@@ -7,6 +7,7 @@ import Pagination from './Pagination';
 import Swal from 'sweetalert2';
 import { addToast } from './Toast';
 import SortableTh, { type Orden } from './SortableTh';
+import ErrorCarga from './ErrorCarga';
 
 const POR_PAGINA = 10;
 
@@ -286,7 +287,7 @@ export default function ClienteModal({ codigo, resumen, puedeEditar, onClose, on
             )}
 
             {error ? (
-              <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">No se pudo cargar el historial del cliente.</p>
+              <ErrorCarga variante="compacto" mensaje="No se pudo cargar el historial del cliente." onReintentar={cargar} />
             ) : !ficha ? (
               <div className="space-y-2" aria-hidden="true">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-10 w-full" />)}</div>
             ) : incrementos.length === 0 ? (

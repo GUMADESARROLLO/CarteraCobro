@@ -3,6 +3,7 @@ import SkeletonTable from './SkeletonTable';
 import SortableTh, { type Orden } from './SortableTh';
 import UserModal from './UserModal';
 import ToastContainer, { addToast } from './Toast';
+import ErrorCarga from './ErrorCarga';
 
 interface User {
   id: number;
@@ -15,6 +16,7 @@ interface User {
 export default function UsersTable() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [modalUser, setModalUser] = useState<User | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
@@ -44,8 +46,10 @@ export default function UsersTable() {
       if (!res.ok) throw new Error('Error al cargar usuarios');
       const data = await res.json();
       setUsers(data.users || []);
+      setError(false);
     } catch {
-      addToast('Error al cargar usuarios', 'error');
+      // Antes una falla se mostraba como "No hay usuarios registrados"
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -67,18 +71,20 @@ export default function UsersTable() {
     try {
       const res = await fetch(`/api/users/${id}`, { method: 'DELETE' });
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Error al eliminar');
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'No se pudo eliminar el usuario');
       }
       addToast('Usuario eliminado', 'success');
       setDeleteConfirm(null);
       fetchUsers();
     } catch (err) {
-      addToast(err instanceof Error ? err.message : 'Error al eliminar', 'error');
+      // TypeError = falla de red ("Failed to fetch"): no se muestra el texto técnico
+      addToast(err instanceof Error && !(err instanceof TypeError) ? err.message : 'No se pudo eliminar el usuario', 'error');
     }
   }
 
   if (loading) return <SkeletonTable columns={5} />;
+  if (error) return <><ToastContainer /><ErrorCarga mensaje="No se pudieron cargar los usuarios." onReintentar={fetchUsers} /></>;
 
   return (
     <div>
@@ -136,7 +142,7 @@ export default function UsersTable() {
                       <span className={`badge ${u.role === 'Admin' ? 'badge-royal' : 'badge-info'}`}>{u.role}</span>
                     </td>
                     <td className="num whitespace-nowrap text-ink-soft">
-                      {new Date(u.created_at).toLocaleDateString('es-PE')}
+                      {new Date(u.created_at).toLocaleDateString('es-NI')}
                     </td>
                     <td className="whitespace-nowrap text-right">
                       {deleteConfirm === u.id ? (

@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import SkeletonTable from './SkeletonTable';
 import Pagination from './Pagination';
 import SortableTh, { type Orden } from './SortableTh';
-import ToastContainer, { addToast } from './Toast';
+import ErrorCarga from './ErrorCarga';
+import ToastContainer from './Toast';
 import ClienteModal from './ClienteModal';
 import DescuentoPanel, { type EstadoDescuento } from './DescuentoPanel';
 import { usePaginaCache } from '../lib/usePaginaCache';
@@ -43,6 +44,7 @@ export default function ClientesTable({ role }: { role: string }) {
   const [data, setData] = useState<ClienteFila[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -52,12 +54,17 @@ export default function ClientesTable({ role }: { role: string }) {
   const [per, setPer] = useState(25);
   const [orden, setOrden] = useState<Orden>({ col: 'cliente', dir: 'asc' });
   const [vendedores, setVendedores] = useState<{ VENDEDOR: string; NOMBRE: string }[]>([]);
+  const [vendedoresError, setVendedoresError] = useState(false);
+  const [contadoError, setContadoError] = useState(false);
   const [abierto, setAbierto] = useState<ClienteFila | null>(null);
   const [contado, setContado] = useState<EstadoDescuento | null>(null);
   const [verContado, setVerContado] = useState(false);
 
   const cargarContado = useCallback(() => {
-    fetch('/api/descuentos').then((r) => (r.ok ? r.json() : null)).then((j) => j && setContado(j)).catch(() => {});
+    fetch('/api/descuentos')
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((j) => { setContado(j); setContadoError(false); })
+      .catch(() => setContadoError(true));
   }, []);
   useEffect(() => { cargarContado(); }, [cargarContado]);
 
@@ -81,7 +88,7 @@ export default function ClientesTable({ role }: { role: string }) {
     const url = urlPagina(page);
     const id = ++reqRef.current;
     const aplicar = (j: Respuesta) => {
-      setData(j.data); setTotalPages(j.totalPages); setTotal(j.total); setLoaded(true);
+      setData(j.data); setTotalPages(j.totalPages); setTotal(j.total); setLoaded(true); setError(false);
     };
     const guardado = cache.leer(url);
     if (guardado) {
@@ -94,7 +101,8 @@ export default function ClientesTable({ role }: { role: string }) {
         if (id !== reqRef.current) return;
         aplicar(j);
       } catch {
-        if (id === reqRef.current) addToast('No se pudieron cargar los clientes', 'error');
+        // Sin esto quedaban en pantalla los clientes de la búsqueda anterior
+        if (id === reqRef.current) setError(true);
         return;
       } finally {
         if (id === reqRef.current) setLoading(false);
@@ -107,7 +115,10 @@ export default function ClientesTable({ role }: { role: string }) {
   useEffect(() => { fetchData(); }, [fetchData]);
 
   useEffect(() => {
-    fetch('/api/vendedores').then((r) => (r.ok ? r.json() : { vendedores: [] })).then((j) => setVendedores(j.vendedores ?? [])).catch(() => {});
+    fetch('/api/vendedores')
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((j) => setVendedores(j.vendedores ?? []))
+      .catch(() => setVendedoresError(true));
   }, []);
 
   function cambiar<T>(setter: (v: T) => void) {
@@ -149,6 +160,7 @@ export default function ClientesTable({ role }: { role: string }) {
             <label htmlFor="clientes-vendedor" className="field-label">Vendedor</label>
             <select id="clientes-vendedor" value={vendedor} onChange={(e) => cambiar(setVendedor)(e.target.value)} className="input">
               <option value="">Todos</option>
+              {vendedoresError && <option disabled>No se pudo cargar la lista</option>}
               {vendedores.map((v) => (
                 <option key={v.VENDEDOR} value={v.VENDEDOR}>{v.VENDEDOR} · {v.NOMBRE}</option>
               ))}
@@ -163,12 +175,12 @@ export default function ClientesTable({ role }: { role: string }) {
           {/* Descuento de contado: global, con vigencia (los cambios no son retroactivos) */}
           <button
             type="button"
-            onClick={() => setVerContado(true)}
+            onClick={() => { if (contadoError) cargarContado(); setVerContado(true); }}
             className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-line px-3 text-sm text-ink-soft transition-colors hover:border-silver hover:text-ink"
           >
             Descuento de contado
             <span className="num text-lg font-bold text-royal">
-              {contado?.vigente ? `${contado.vigente.porcentaje.toLocaleString('es-NI', { maximumFractionDigits: 2 })}%` : '…'}
+              {contado?.vigente ? `${contado.vigente.porcentaje.toLocaleString('es-NI', { maximumFractionDigits: 2 })}%` : contadoError ? 'No disponible' : '…'}
             </span>
             {contado?.programado && <span className="badge badge-pending">Cambio programado</span>}
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -198,7 +210,9 @@ export default function ClientesTable({ role }: { role: string }) {
         </div>
       )}
 
-      {!loaded ? (
+      {error ? (
+        <ErrorCarga mensaje="No se pudieron cargar los clientes." onReintentar={() => { cache.limpiar(); fetchData(); }} />
+      ) : !loaded ? (
         <SkeletonTable columns={7} rows={10} />
       ) : (
         <div className="card relative overflow-hidden" aria-busy={loading}>
@@ -269,7 +283,7 @@ export default function ClientesTable({ role }: { role: string }) {
         </div>
       )}
 
-      <Pagination page={page} totalPages={totalPages} total={total} pageSize={per} onChange={setPage} />
+      {!error && <Pagination page={page} totalPages={totalPages} total={total} pageSize={per} onChange={setPage} />}
 
       {abierto && (
         <ClienteModal

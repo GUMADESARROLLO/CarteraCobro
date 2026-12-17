@@ -2,7 +2,15 @@
 import AuthLayout from '../layouts/AuthLayout.astro';
 
 const redirect = Astro.url.searchParams.get('redirect') ?? '/';
-const error = Astro.url.searchParams.get('error');
+// Solo se muestran mensajes conocidos: el texto de ?error= no se pinta tal cual, para que nadie
+// pueda armar un enlace al login con un mensaje falso
+const MENSAJES: Record<string, string> = {
+  'Email y contraseña requeridos': 'Escribe tu correo y tu contraseña.',
+  'Credenciales invalidas': 'Correo o contraseña incorrectos.',
+  'Error interno': 'No se pudo iniciar sesión. Intenta de nuevo en un momento.',
+};
+const codigoError = Astro.url.searchParams.get('error');
+const error = codigoError ? (MENSAJES[codigoError] ?? 'No se pudo iniciar sesión.') : null;
 ---
 
 <AuthLayout title="Iniciar sesión">

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { addToast } from './Toast';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -252,14 +253,24 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
       doc.text('Cartera y Cobro', xDer, firmaY + 9, { align: 'center' });
 
       doc.save('Resumen.pdf');
-    } catch (e) { alert('Error al generar PDF: ' + e); }
+    } catch (e) {
+      console.error('Error al generar PDF:', e);
+      addToast('No se pudo generar el PDF. Intenta de nuevo.', 'error');
+    }
   }
 
+  const imprimirRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Foco al botón Imprimir al abrir; al cerrar vuelve al botón que abrió el reporte
   useEffect(() => {
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
+    const prevFocus = document.activeElement as HTMLElement | null;
+    imprimirRef.current?.focus();
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onCloseRef.current(); }
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => { document.removeEventListener('keydown', onKey); prevFocus?.focus?.(); };
+  }, []);
 
   const numericCols = ['VALOR FACTURA', 'VALOR N/C', 'RETENCION', 'DESCUENTO', 'VALOR RECIBIDO', 'SALDO'];
   const headLabels: Record<string, string> = { RETENCION: 'RETENCIÓN' };
@@ -285,7 +296,7 @@ export default function ReciboPrintModal({ recibos: recibosRaw, rutaFiltro, vend
             <h2 id="recibo-print-title" className="page-title">Resumen de recibos</h2>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={generarPDF} className="btn btn-primary">
+            <button ref={imprimirRef} type="button" onClick={generarPDF} className="btn btn-primary">
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" strokeLinecap="round" strokeLinejoin="round"/>
                 <path d="M6 14h12v8H6v-8z" strokeLinecap="round" strokeLinejoin="round"/>

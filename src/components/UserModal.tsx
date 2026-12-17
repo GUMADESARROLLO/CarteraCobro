@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { addToast } from './Toast';
 
 interface User {
@@ -38,13 +38,18 @@ export default function UserModal({ user, onClose, onSaved }: UserModalProps) {
     }
   }, [user]);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Escape cierra; al cerrar, el foco vuelve al botón que abrió el modal
   useEffect(() => {
+    const prevFocus = document.activeElement as HTMLElement | null;
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     }
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+    return () => { window.removeEventListener('keydown', handleKey); prevFocus?.focus?.(); };
+  }, []);
 
   async function handleSubmit(e: React.SyntheticEvent) {
     e.preventDefault();
@@ -68,15 +73,15 @@ export default function UserModal({ user, onClose, onSaved }: UserModalProps) {
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Error al guardar');
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'No se pudo guardar el usuario');
       }
 
       addToast(isEdit ? 'Usuario actualizado' : 'Usuario creado', 'success');
       onSaved();
       onClose();
     } catch (err) {
-      addToast(err instanceof Error ? err.message : 'Error al guardar', 'error');
+      addToast(err instanceof Error && !(err instanceof TypeError) ? err.message : 'No se pudo guardar el usuario', 'error');
     } finally {
       setSaving(false);
     }

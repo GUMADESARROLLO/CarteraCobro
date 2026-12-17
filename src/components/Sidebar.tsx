@@ -78,6 +78,16 @@ export default function Sidebar({ role, userName, currentPath }: SidebarProps) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
+  // En escritorio el menú siempre está a la vista; en móvil, cerrado, queda fuera de pantalla
+  const [escritorio, setEscritorio] = useState(true);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const actualizar = () => setEscritorio(mq.matches);
+    actualizar();
+    mq.addEventListener('change', actualizar);
+    return () => mq.removeEventListener('change', actualizar);
+  }, []);
 
   // Restaurar la preferencia guardada al montar
   useEffect(() => {
@@ -149,6 +159,8 @@ export default function Sidebar({ role, userName, currentPath }: SidebarProps) {
       <aside
         id="app-sidebar"
         aria-label="Navegación principal"
+        // Cerrado en móvil: fuera del orden de tabulación y del lector de pantalla
+        inert={!open && !escritorio}
         className={`app-sidebar band fixed inset-y-0 left-0 z-20 flex w-64 flex-col overflow-hidden shadow-xl transition-[width,transform] duration-300 ease-[var(--ease-fluid)] lg:shadow-none lg:w-64 [[data-sidebar-collapsed=true]_&]:lg:w-[76px] ${
           open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
@@ -192,7 +204,7 @@ export default function Sidebar({ role, userName, currentPath }: SidebarProps) {
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3">
           {items.map((item) => {
-            const active = currentPath === item.href;
+            const active = currentPath === item.href || currentPath.startsWith(`${item.href}/`);
             return (
               <a
                 key={item.href}

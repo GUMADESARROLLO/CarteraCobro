@@ -31,9 +31,10 @@ export default function ToastContainer() {
 
   const handleToast = useCallback((toast: Toast) => {
     setToasts((prev) => [...prev, toast]);
+    // Los errores se quedan más tiempo: hay que leerlos y decidir qué hacer
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== toast.id));
-    }, 4000);
+    }, toast.type === 'error' ? 7000 : 4000);
   }, []);
 
   useEffect(() => {
